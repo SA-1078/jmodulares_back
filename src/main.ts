@@ -1,13 +1,14 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { AppModule } from './app.module';
 
 function normalizeOrigin(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
-async function bootstrap() {
+async function createConfiguredApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule);
 
   app.useGlobalPipes(
@@ -61,8 +62,33 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
+  return app;
+}
+
+type ExpressHandler = (req: Request, res: Response) => void;
+let cachedHandler: ExpressHandler | null = null;
+
+async function getServerlessHandler(): Promise<ExpressHandler> {
+  if (!cachedHandler) {
+    const app = await createConfiguredApp();
+    await app.init();
+    cachedHandler = app.getHttpAdapter().getInstance() as ExpressHandler;
+  }
+  return cachedHandler;
+}
+
+export default async function handler(req: Request, res: Response) {
+  const expressApp = await getServerlessHandler();
+  return expressApp(req, res);
+}
+
+async function bootstrap() {
+  const app = await createConfiguredApp();
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`Application running on port ${port}`);
 }
-void bootstrap();
+
+if (process.env.VERCEL !== '1') {
+  void bootstrap();
+}
