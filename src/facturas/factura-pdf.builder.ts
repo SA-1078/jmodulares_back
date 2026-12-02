@@ -48,7 +48,9 @@ export function writeOrderReceiptPdf(
     doc.fontSize(11).fillColor('#2C1A14').text(config.nombre_tienda);
     doc.fontSize(9).fillColor('#6D5C54');
     doc.text(`Email: ${config.email_contacto}`);
-    doc.text(`WhatsApp: +${config.whatsapp_numero}`);
+    if (config.whatsapp_numero) {
+      doc.text(`WhatsApp: +${config.whatsapp_numero.replace(/\D/g, '')}`);
+    }
     doc.text(`Dirección: ${config.direccion_local}`);
     doc.moveDown();
 

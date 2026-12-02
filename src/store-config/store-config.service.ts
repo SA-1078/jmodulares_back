@@ -11,16 +11,24 @@ export class StoreConfigService {
     private readonly configRepository: Repository<StoreConfig>,
   ) {}
 
+  private getEnvWhatsappNumber(): string {
+    return (process.env.WHATSAPP_NUMBER || '').trim();
+  }
+
   async getConfig(): Promise<StoreConfig> {
+    const whatsappFromEnv = this.getEnvWhatsappNumber();
     const existing = await this.configRepository.findOne({
       where: {},
       order: { id_config: 'ASC' },
     });
-    if (existing) return existing;
+    if (existing) {
+      existing.whatsapp_numero = whatsappFromEnv;
+      return existing;
+    }
 
     const created = this.configRepository.create({
       nombre_tienda: process.env.STORE_NAME || '',
-      whatsapp_numero: process.env.WHATSAPP_NUMBER || '',
+      whatsapp_numero: whatsappFromEnv,
       email_contacto: process.env.MAIL_USER || '',
       iva_porcentaje: Number(process.env.IVA_RATE || 15),
       envio_gratis_desde: 0,
@@ -33,7 +41,10 @@ export class StoreConfigService {
 
   async updateConfig(dto: UpdateStoreConfigDto): Promise<StoreConfig> {
     const config = await this.getConfig();
-    Object.assign(config, dto);
+    const rest = { ...dto };
+    delete rest.whatsapp_numero;
+    Object.assign(config, rest);
+    config.whatsapp_numero = this.getEnvWhatsappNumber();
     return this.configRepository.save(config);
   }
 }

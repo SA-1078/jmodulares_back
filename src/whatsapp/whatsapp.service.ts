@@ -54,11 +54,7 @@ export class WhatsappService {
       .filter((line): line is string => line !== null)
       .join('\n');
 
-    const cleanPhone = (
-      config.whatsapp_numero ||
-      process.env.WHATSAPP_NUMBER ||
-      ''
-    ).replace(/\D/g, '');
+    const cleanPhone = (process.env.WHATSAPP_NUMBER || '').replace(/\D/g, '');
     const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
 
     return { order, whatsappUrl, message };
