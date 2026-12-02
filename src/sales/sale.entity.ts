@@ -10,15 +10,7 @@ import {
 } from 'typeorm';
 import { User } from '../users/user.entity';
 import { SaleDetail } from './sale-detail.entity';
-
-export type OrderStatus =
-  | 'PENDIENTE_PAGO'
-  | 'POR_COORDINAR_WHATSAPP'
-  | 'PAGADO'
-  | 'EN_PREPARACION'
-  | 'ENVIADO'
-  | 'ENTREGADO'
-  | 'CANCELADO';
+export type { OrderStatus } from './sales-state-machine.helper';
 
 @Entity('ventas')
 export class Sale {

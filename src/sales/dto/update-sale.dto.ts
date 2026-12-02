@@ -1,18 +1,19 @@
-import { IsIn, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import { ORDER_STATUSES } from '../sales-state-machine.helper';
 
 export class UpdateSaleDto {
   @IsOptional()
   @IsString()
-  @IsIn([
-    'PENDIENTE_PAGO',
-    'POR_COORDINAR_WHATSAPP',
-    'PAGADO',
-    'EN_PREPARACION',
-    'ENVIADO',
-    'ENTREGADO',
-    'CANCELADO',
-  ])
+  @IsIn(ORDER_STATUSES)
   estado?: string;
+
+  @IsOptional()
+  @IsString()
+  motivo_cambio?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  restaurar_stock?: boolean;
 
   @IsOptional()
   @IsString()

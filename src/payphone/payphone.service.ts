@@ -9,6 +9,11 @@ import axios from 'axios';
 import { SalesService } from '../sales/sales.service';
 import { FacturasService } from '../facturas/facturas.service';
 import { Sale } from '../sales/sale.entity';
+import {
+  assertPayableOrderStatus,
+  PAID_FLOW_STATUSES,
+  OrderStatus,
+} from '../sales/sales-state-machine.helper';
 
 @Injectable()
 export class PayphoneService {
@@ -25,6 +30,13 @@ export class PayphoneService {
 
   private isSandboxDemo(): boolean {
     return !this.token || this.token === 'sandbox_demo';
+  }
+
+  private getPrimaryFrontendUrl(): string {
+    return (process.env.FRONTEND_URL || 'http://localhost:5173')
+      .split(',')[0]
+      .trim()
+      .replace(/\/+$/, '');
   }
 
   private async resolveSale(
@@ -79,7 +91,8 @@ export class PayphoneService {
     requester?: { userId: number; rol: string },
   ) {
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    assertPayableOrderStatus(sale.estado);
+    const frontendUrl = this.getPrimaryFrontendUrl();
     const payload = this.toCentsPayload(sale);
 
     return {
@@ -100,7 +113,8 @@ export class PayphoneService {
     requester?: { userId: number; rol: string },
   ) {
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
-    const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+    assertPayableOrderStatus(sale.estado);
+    const frontendUrl = this.getPrimaryFrontendUrl();
     const payload = this.toCentsPayload(sale);
 
     if (this.isSandboxDemo()) {
@@ -122,6 +136,8 @@ export class PayphoneService {
           ...payload,
           oneTime: true,
           expireIn: 24,
+          responseUrl: `${frontendUrl}/pago/respuesta`,
+          cancellationUrl: `${frontendUrl}/checkout`,
         },
         {
           headers: {
@@ -155,6 +171,26 @@ export class PayphoneService {
   }
 
   async confirmTransaction(id: number, clientTxId: string, demo?: string) {
+    const existing = await this.salesService.findByOrderCode(clientTxId);
+    if (
+      existing &&
+      PAID_FLOW_STATUSES.includes(existing.estado as OrderStatus)
+    ) {
+      return {
+        approved: true,
+        status: 'Approved',
+        saleId: existing.id_venta,
+        codigo_orden: existing.codigo_orden,
+        total: Number(existing.total),
+        alreadyConfirmed: true,
+      };
+    }
+    if (existing && ['CANCELADO', 'REEMBOLSADO'].includes(existing.estado)) {
+      throw new BadRequestException(
+        `El pedido ${existing.codigo_orden} está en estado ${existing.estado} y no puede confirmarse como pagado.`,
+      );
+    }
+
     let approved = false;
     let status = 'Rejected';
     let transactionId = String(id);
@@ -176,9 +212,22 @@ export class PayphoneService {
           },
         );
         status = data?.transactionStatus || 'Unknown';
-        approved = status === 'Approved';
+        approved = status === 'Approved' || data?.statusCode === 3;
         transactionId = String(data?.transactionId || id);
+
+        if (approved && existing && data?.amount !== undefined) {
+          const expectedCents = this.toCentsPayload(existing).amount;
+          if (Math.abs(Number(data.amount) - expectedCents) > 1) {
+            this.logger.warn(
+              `Payphone amount mismatch on ${clientTxId}: expected ${expectedCents}, got ${data.amount}`,
+            );
+            throw new BadRequestException(
+              'El monto confirmado por Payphone no coincide con el pedido',
+            );
+          }
+        }
       } catch (error) {
+        if (error instanceof BadRequestException) throw error;
         this.logger.error(
           'Error confirming Payphone transaction',
           error.response?.data || error.message,

@@ -100,8 +100,10 @@ export class SalesController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateSaleDto,
+    @Req() req: AuthRequest,
   ) {
-    const sale = await this.salesService.update(id, dto);
+    const { userId } = this.getAuthUser(req);
+    const sale = await this.salesService.update(id, dto, userId);
     if (!sale) throw new NotFoundException('Order not found');
     return new SuccessResponseDto('Order updated successfully', sale);
   }
@@ -109,8 +111,9 @@ export class SalesController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number) {
-    const sale = await this.salesService.remove(id);
+  async remove(@Param('id', ParseIntPipe) id: number, @Req() req: AuthRequest) {
+    const { userId } = this.getAuthUser(req);
+    const sale = await this.salesService.remove(id, userId);
     if (!sale) throw new NotFoundException('Order not found');
     return new SuccessResponseDto('Order deleted successfully', sale);
   }

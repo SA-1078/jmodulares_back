@@ -19,6 +19,11 @@ import {
   generateOrderCode,
   resolveUnitPrice,
 } from './sales-pricing.helper';
+import { OrderStatus } from './sales-state-machine.helper';
+import {
+  removeOrderSafely,
+  updateOrderWithStateMachine,
+} from './sales-lifecycle.helper';
 
 @Injectable()
 export class SalesService {
@@ -116,9 +121,9 @@ export class SalesService {
         ivaPorcentaje: Number(config.iva_porcentaje ?? 15),
       });
 
-      const initialStatus = isWhatsapp
+      const initialStatus: OrderStatus = isWhatsapp
         ? 'POR_COORDINAR_WHATSAPP'
-        : dto.estado || 'PENDIENTE_PAGO';
+        : 'PENDIENTE_PAGO';
 
       const sale = queryRunner.manager.create(Sale, {
         codigo_orden: generateOrderCode(),
@@ -225,61 +230,21 @@ export class SalesService {
     });
   }
 
-  async update(id: number, dto: UpdateSaleDto): Promise<Sale | null> {
-    const queryRunner = this.dataSource.createQueryRunner();
-    await queryRunner.connect();
-    await queryRunner.startTransaction();
-
-    try {
-      const sale = await queryRunner.manager.findOne(Sale, {
-        where: { id_venta: id },
-        relations: ['detalles'],
-      });
-      if (!sale) {
-        await queryRunner.rollbackTransaction();
-        return null;
-      }
-
-      if (dto.estado === 'CANCELADO' && sale.stock_descontado) {
-        for (const detail of sale.detalles) {
-          if (detail.id_variante) {
-            await this.inventoryService.restoreStockWithManager(
-              queryRunner.manager,
-              detail.id_variante,
-              detail.cantidad,
-            );
-          }
-        }
-        sale.stock_descontado = false;
-      } else if (
-        dto.estado &&
-        ['PAGADO', 'EN_PREPARACION', 'ENVIADO', 'ENTREGADO'].includes(
-          dto.estado,
-        ) &&
-        !sale.stock_descontado
-      ) {
-        for (const detail of sale.detalles) {
-          if (detail.id_variante) {
-            await this.inventoryService.reduceStockWithManager(
-              queryRunner.manager,
-              detail.id_variante,
-              detail.cantidad,
-            );
-          }
-        }
-        sale.stock_descontado = true;
-      }
-
-      Object.assign(sale, dto);
-      const saved = await queryRunner.manager.save(Sale, sale);
-      await queryRunner.commitTransaction();
-      return saved;
-    } catch (err) {
-      await queryRunner.rollbackTransaction();
-      throw err;
-    } finally {
-      await queryRunner.release();
-    }
+  async update(
+    id: number,
+    dto: UpdateSaleDto,
+    actorUserId?: number | null,
+  ): Promise<Sale | null> {
+    return updateOrderWithStateMachine(
+      {
+        dataSource: this.dataSource,
+        inventoryService: this.inventoryService,
+        systemLogsService: this.systemLogsService,
+      },
+      id,
+      dto,
+      actorUserId,
+    );
   }
 
   async markAsPaidByOrderCode(
@@ -297,10 +262,16 @@ export class SalesService {
     return updated || sale;
   }
 
-  async remove(id: number): Promise<Sale | null> {
-    const sale = await this.findOne(id);
-    if (!sale) return null;
-    return this.saleRepository.remove(sale);
+  async remove(id: number, actorUserId?: number | null): Promise<Sale | null> {
+    return removeOrderSafely(
+      {
+        dataSource: this.dataSource,
+        inventoryService: this.inventoryService,
+        systemLogsService: this.systemLogsService,
+      },
+      id,
+      actorUserId,
+    );
   }
 
   async findByUser(userId: number): Promise<Sale[]> {

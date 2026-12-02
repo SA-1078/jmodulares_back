@@ -68,4 +68,18 @@ describe('PayphoneService', () => {
     );
     expect(mockFacturasService.generateFactura).toHaveBeenCalledWith(1);
   });
+
+  it('debería ser idempotente si el pedido ya estaba PAGADO', async () => {
+    mockSalesService.findByOrderCode.mockResolvedValue({
+      ...mockSale,
+      estado: 'PAGADO',
+    });
+    const res = await service.confirmTransaction(
+      999001,
+      'JM-2026-123456',
+      'true',
+    );
+    expect(res.approved).toBe(true);
+    expect(mockSalesService.markAsPaidByOrderCode).not.toHaveBeenCalled();
+  });
 });
