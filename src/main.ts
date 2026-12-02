@@ -61,20 +61,27 @@ async function createConfiguredApp(): Promise<INestApplication> {
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
+  app.enableShutdownHooks();
 
   return app;
 }
 
 type ExpressHandler = (req: Request, res: Response) => void;
-let cachedHandler: ExpressHandler | null = null;
+let cachedHandlerPromise: Promise<ExpressHandler> | null = null;
 
-async function getServerlessHandler(): Promise<ExpressHandler> {
-  if (!cachedHandler) {
-    const app = await createConfiguredApp();
-    await app.init();
-    cachedHandler = app.getHttpAdapter().getInstance() as ExpressHandler;
+function getServerlessHandler(): Promise<ExpressHandler> {
+  if (!cachedHandlerPromise) {
+    cachedHandlerPromise = createConfiguredApp()
+      .then(async (app) => {
+        await app.init();
+        return app.getHttpAdapter().getInstance() as ExpressHandler;
+      })
+      .catch((err) => {
+        cachedHandlerPromise = null;
+        throw err;
+      });
   }
-  return cachedHandler;
+  return cachedHandlerPromise;
 }
 
 export default async function handler(req: Request, res: Response) {

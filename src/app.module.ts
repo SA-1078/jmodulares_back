@@ -39,12 +39,23 @@ function buildPostgresConfig() {
     (process.env.DB_SSL !== 'false' &&
       (isVercel || Boolean(databaseUrl?.includes('sslmode=require'))));
 
+  const maxPool = Number(process.env.DB_POOL_MAX || (isVercel ? 2 : 10));
+
   const base = {
     type: 'postgres' as const,
     autoLoadEntities: true,
     synchronize:
       process.env.DB_SYNC === 'true' || process.env.NODE_ENV !== 'production',
     ssl: useSsl ? { rejectUnauthorized: false } : false,
+    retryAttempts: isVercel ? 2 : 5,
+    retryDelay: isVercel ? 1500 : 3000,
+    extra: {
+      max: Number.isFinite(maxPool) && maxPool > 0 ? maxPool : 2,
+      min: 0,
+      idleTimeoutMillis: isVercel ? 10000 : 30000,
+      connectionTimeoutMillis: 10000,
+      allowExitOnIdle: isVercel,
+    },
   };
 
   if (databaseUrl) {

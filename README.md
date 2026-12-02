@@ -78,7 +78,7 @@ API REST para el e-commerce especializado en sillas **JModulares** (Ecuador), co
 El punto de entrada `src/main.ts` soporta arranque tradicional (`app.listen`) y exportación serverless (`export default handler`) automáticamente cuando `VERCEL=1`:
 
 - **Framework Preset**: `NestJS` (Directorio Raíz: `./`)
-- **Base de datos recomendada**: Supabase **Session Pooler** (IPv4, puerto `5432`) o Neon mediante `DATABASE_URL` con `DB_SSL=true` y `DB_SYNC=false`.
+- **Base de datos recomendada**: Supabase **Transaction Pooler** (IPv4, puerto **`6543`** — evita `MaxClientsInSessionMode` en serverless) o Neon mediante `DATABASE_URL` con `DB_SSL=true`, `DB_SYNC=false` y `DB_POOL_MAX=2`.
 - **Variables mínimas en Vercel**: `NODE_ENV=production`, `DATABASE_URL`, `DB_SSL=true`, `DB_SYNC=false`, `JWT_SECRET`, `ADMIN_SECRET_CODE`, `FRONTEND_URL`, `BACKEND_URL`, `ALLOW_VERCEL_PREVIEWS=true`, `PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`, `WHATSAPP_NUMBER`.
 - **Nota sobre archivos**: en Vercel los PDFs y archivos temporales se escriben en `/tmp/jmodulares-public` (efímero); para producción permanente con almacenamiento local persistente se recomienda un VPS.
 
