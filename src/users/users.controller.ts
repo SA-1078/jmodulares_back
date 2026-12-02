@@ -1,0 +1,97 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Put,
+  Delete,
+  Body,
+  Param,
+  Query,
+  Req,
+  ForbiddenException,
+  ParseIntPipe,
+  UseGuards,
+} from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { UsersService } from './users.service';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { SuccessResponseDto } from '../common/dto/response.dto';
+import { Pagination } from 'nestjs-typeorm-paginate';
+import { User } from './user.entity';
+import { QueryDto } from '../common/dto/query.dto';
+
+interface AuthRequest {
+  user?: { userId?: number; id_usuario?: number; rol?: string };
+}
+
+@Controller('users')
+export class UsersController {
+  constructor(private readonly usersService: UsersService) {}
+
+  @Get('has-admin')
+  async hasAdmin() {
+    const hasAdmin = await this.usersService.hasAdmin();
+    return new SuccessResponseDto('Admin check completed', { hasAdmin });
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Post()
+  async create(@Body() dto: CreateUserDto) {
+    const user = await this.usersService.create(dto);
+    return new SuccessResponseDto('User created successfully', user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'empleado')
+  @Get()
+  async findAll(
+    @Query() query: QueryDto,
+  ): Promise<SuccessResponseDto<Pagination<User>>> {
+    if (query.limit && query.limit > 100) {
+      query.limit = 100;
+    }
+
+    const result = await this.usersService.findAll(query);
+    return new SuccessResponseDto('Users retrieved successfully', result);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get(':id')
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req?: AuthRequest,
+  ) {
+    if (req?.user) {
+      const requesterId = Number(req.user.userId ?? req.user.id_usuario);
+      const isStaff = req.user.rol === 'admin' || req.user.rol === 'empleado';
+      if (!isStaff && requesterId !== id) {
+        throw new ForbiddenException('No tienes permiso para ver este perfil');
+      }
+    }
+    const user = await this.usersService.findOne(id);
+    return new SuccessResponseDto('User retrieved successfully', user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Put(':id')
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+  ) {
+    const user = await this.usersService.update(id, dto);
+    return new SuccessResponseDto('User updated successfully', user);
+  }
+
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Delete(':id')
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    const user = await this.usersService.remove(id);
+    return new SuccessResponseDto('User deleted successfully', user);
+  }
+}

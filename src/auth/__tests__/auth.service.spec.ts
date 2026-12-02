@@ -1,0 +1,138 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { AuthService } from '../auth.service';
+import { UsersService } from '../../users/users.service';
+import { JwtService } from '@nestjs/jwt';
+import { SystemLogsService } from '../../system-logs/system-logs.service';
+import { MailService } from '../../mail/mail.service';
+import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+
+jest.mock('bcrypt');
+
+describe('AuthService', () => {
+  let service: AuthService;
+
+  const mockUser = {
+    id_usuario: 1,
+    nombre: 'Test User',
+    email: 'test@example.com',
+    telefono: '0999999999',
+    password_hash: 'hashedPassword123',
+    rol: 'cliente',
+    fecha_registro: new Date(),
+  };
+
+  const mockUsersService = {
+    findByEmail: jest.fn(),
+    create: jest.fn(),
+    findOne: jest.fn(),
+    update: jest.fn(),
+    updateProfile: jest.fn(),
+  };
+
+  const mockJwtService = { sign: jest.fn().mockReturnValue('jwt.token.here') };
+  const mockSystemLogsService = {
+    create: jest.fn().mockResolvedValue({}),
+  };
+  const mockMailService = { sendMail: jest.fn().mockResolvedValue({}) };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: UsersService, useValue: mockUsersService },
+        { provide: JwtService, useValue: mockJwtService },
+        { provide: SystemLogsService, useValue: mockSystemLogsService },
+        { provide: MailService, useValue: mockMailService },
+      ],
+    }).compile();
+
+    service = module.get<AuthService>(AuthService);
+    jest.clearAllMocks();
+    mockJwtService.sign.mockReturnValue('jwt.token.here');
+    mockSystemLogsService.create.mockResolvedValue({});
+    mockMailService.sendMail.mockResolvedValue({});
+    process.env.ADMIN_SECRET_CODE = 'SECRET123';
+  });
+
+  afterEach(() => {
+    delete process.env.ADMIN_SECRET_CODE;
+  });
+
+  it('debería validar usuario y omitir password_hash', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+    const result = await service.validateUser('test@example.com', 'pass');
+    expect(result).not.toHaveProperty('password_hash');
+    expect(result.email).toBe('test@example.com');
+  });
+
+  it('debería hacer login y devolver token', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+    const result = await service.login({
+      email: 'test@example.com',
+      password: 'pass',
+    });
+    expect(result.access_token).toBe('jwt.token.here');
+    expect(result.user.email).toBe('test@example.com');
+  });
+
+  it('debería lanzar UnauthorizedException con credenciales inválidas', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+    await expect(
+      service.login({ email: 'test@example.com', password: 'wrong' }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('debería registrar cliente por defecto', async () => {
+    mockUsersService.create.mockResolvedValue(mockUser);
+    const result = await service.register({
+      nombre: 'Test User',
+      email: 'test@example.com',
+      telefono: '0999999999',
+      password: 'pass',
+    });
+    expect(result.access_token).toBe('jwt.token.here');
+    expect(result.user.rol).toBe('cliente');
+  });
+
+  it('debería rechazar rol admin con código inválido', async () => {
+    await expect(
+      service.register({
+        nombre: 'Admin',
+        email: 'admin@test.com',
+        telefono: '0999999999',
+        password: 'pass',
+        rol: 'admin',
+        codigo_secreto: 'WRONG',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('debería actualizar perfil omitiendo password_hash', async () => {
+    mockUsersService.updateProfile.mockResolvedValue({
+      ...mockUser,
+      nombre: 'Nuevo Nombre',
+      identificacion: '1720000001',
+    });
+    const res = await service.updateProfile(1, {
+      nombre: 'Nuevo Nombre',
+      identificacion: '1720000001',
+    });
+    expect(res).not.toHaveProperty('password_hash');
+    expect(res.nombre).toBe('Nuevo Nombre');
+  });
+
+  it('debería validar contraseña actual al cambiar contraseña', async () => {
+    mockUsersService.findOne.mockResolvedValue(mockUser);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+    await expect(
+      service.changePassword(1, {
+        currentPassword: 'wrong',
+        newPassword: 'newpassword123',
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+});
