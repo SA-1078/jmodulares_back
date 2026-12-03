@@ -19,6 +19,7 @@ describe('AuthService', () => {
     telefono: '0999999999',
     password_hash: 'hashedPassword123',
     rol: 'cliente',
+    token_version: 2,
     fecha_registro: new Date(),
   };
 
@@ -28,6 +29,7 @@ describe('AuthService', () => {
     findOne: jest.fn(),
     update: jest.fn(),
     updateProfile: jest.fn(),
+    incrementTokenVersion: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockJwtService = { sign: jest.fn().mockReturnValue('jwt.token.here') };
@@ -134,5 +136,22 @@ describe('AuthService', () => {
         newPassword: 'newpassword123',
       }),
     ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('debería incluir token_version (tv) al firmar JWT y revocarlo al cerrar sesión', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+    await service.login({ email: 'test@example.com', password: 'pass' });
+    expect(mockJwtService.sign).toHaveBeenCalledWith(
+      expect.objectContaining({ sub: 1, role: 'cliente', tv: 2 }),
+    );
+
+    const logoutRes = await service.logout(1, '127.0.0.1');
+    expect(mockUsersService.incrementTokenVersion).toHaveBeenCalledWith(1);
+    expect(mockSystemLogsService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ usuario_id: 1, accion: 'LOGOUT' }),
+    );
+    expect(logoutRes.message).toContain('revocada');
   });
 });

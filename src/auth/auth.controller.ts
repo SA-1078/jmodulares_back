@@ -53,6 +53,15 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('logout')
+  async logout(@Req() req: AuthRequest & Request) {
+    const userId = Number(req.user.userId ?? req.user.id_usuario);
+    const ip = req?.ip || req?.socket?.remoteAddress || 'Unknown';
+    const result = await this.authService.logout(userId, ip);
+    return new SuccessResponseDto(result.message, null);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Get('verify')
   verify() {
     return new SuccessResponseDto('Token is valid', { valid: true });
@@ -82,7 +91,9 @@ export class AuthController {
   ) {
     const userId = Number(req.user.userId ?? req.user.id_usuario);
     const result = await this.authService.changePassword(userId, dto);
-    return new SuccessResponseDto(result.message, null);
+    return new SuccessResponseDto(result.message, {
+      access_token: result.access_token,
+    });
   }
 
   @Post('forgot-password')

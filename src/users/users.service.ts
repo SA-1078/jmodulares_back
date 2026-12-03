@@ -178,12 +178,20 @@ export class UsersService {
         throw new NotFoundException(`User with ID ${id} not found`);
       }
 
+      const shouldRevokeTokens = Boolean(
+        updateUserDto.password ||
+        (updateUserDto.rol && updateUserDto.rol !== user.rol),
+      );
+
       if (updateUserDto.password) {
         user.password_hash = await bcrypt.hash(updateUserDto.password, 10);
         delete updateUserDto.password;
       }
 
       Object.assign(user, updateUserDto);
+      if (shouldRevokeTokens) {
+        user.token_version = (user.token_version ?? 0) + 1;
+      }
       return await this.userRepository.save(user);
     } catch (err) {
       if (err instanceof NotFoundException) {
@@ -213,6 +221,22 @@ export class UsersService {
     const user = await this.findOne(id);
     Object.assign(user, profileData);
     return await this.userRepository.save(user);
+  }
+
+  async findAuthStateById(
+    id: number,
+  ): Promise<Pick<
+    User,
+    'id_usuario' | 'email' | 'rol' | 'token_version'
+  > | null> {
+    return this.userRepository.findOne({
+      where: { id_usuario: id },
+      select: ['id_usuario', 'email', 'rol', 'token_version'],
+    });
+  }
+
+  async incrementTokenVersion(id: number): Promise<void> {
+    await this.userRepository.increment({ id_usuario: id }, 'token_version', 1);
   }
 
   async remove(id: number): Promise<User> {

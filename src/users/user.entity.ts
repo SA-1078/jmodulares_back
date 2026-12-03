@@ -43,6 +43,9 @@ export class User {
   @Column({ type: 'text', nullable: true })
   direccion_entrega?: string | null;
 
+  @Column({ type: 'int', default: 0 })
+  token_version: number;
+
   @CreateDateColumn()
   fecha_registro: Date;
 }

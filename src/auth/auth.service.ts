@@ -106,11 +106,30 @@ export class AuthService {
         .catch(() => {});
     }
 
-    const payload = { email: user.email, sub: user.id_usuario, role: user.rol };
+    const payload = {
+      email: user.email,
+      sub: user.id_usuario,
+      role: user.rol,
+      tv: Number(user.token_version ?? 0),
+    };
     return {
       access_token: this.jwtService.sign(payload),
       user,
     };
+  }
+
+  async logout(userId: number, ip = 'Unknown') {
+    await this.usersService.incrementTokenVersion(userId);
+    const simpleIp = ip === '::1' ? '127.0.0.1' : ip;
+    await this.systemLogsService
+      .create({
+        usuario_id: userId,
+        accion: 'LOGOUT',
+        ip: simpleIp,
+        detalles: { timestamp: new Date().toISOString() },
+      })
+      .catch(() => {});
+    return { message: 'Sesión cerrada y revocada correctamente' };
   }
 
   async register(registerDto: RegisterDto) {
@@ -137,6 +156,7 @@ export class AuthService {
       email: newUser.email,
       sub: newUser.id_usuario,
       role: newUser.rol,
+      tv: Number(newUser.token_version ?? 0),
     };
 
     return {
@@ -166,7 +186,9 @@ export class AuthService {
     if (!valid) {
       throw new UnauthorizedException('La contraseña actual es incorrecta');
     }
-    await this.usersService.update(userId, { password: dto.newPassword });
+    const updated = await this.usersService.update(userId, {
+      password: dto.newPassword,
+    });
     await this.systemLogsService
       .create({
         usuario_id: userId,
@@ -175,7 +197,16 @@ export class AuthService {
         detalles: { email: user.email, timestamp: new Date().toISOString() },
       })
       .catch(() => {});
-    return { message: 'Contraseña actualizada correctamente' };
+    const access_token = this.jwtService.sign({
+      email: updated.email,
+      sub: updated.id_usuario,
+      role: updated.rol,
+      tv: Number(updated.token_version ?? 0),
+    });
+    return {
+      message: 'Contraseña actualizada correctamente',
+      access_token,
+    };
   }
 
   async requestPasswordReset(email: string) {

@@ -19,7 +19,10 @@ import { MailModule } from '../mail/mail.module';
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
         secret: configService.get<string>('JWT_SECRET') || 'secretKey',
-        signOptions: { expiresIn: '24h' },
+        signOptions: {
+          expiresIn: (configService.get<string>('JWT_EXPIRES_IN') ||
+            '24h') as '24h',
+        },
       }),
       inject: [ConfigService],
     }),

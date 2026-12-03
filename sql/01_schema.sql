@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
   provincia VARCHAR(100) NULL,
   ciudad VARCHAR(100) NULL,
   direccion_entrega TEXT NULL,
+  token_version INT NOT NULL DEFAULT 0,
   fecha_registro TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
