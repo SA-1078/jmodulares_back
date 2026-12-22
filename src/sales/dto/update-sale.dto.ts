@@ -1,4 +1,10 @@
-import { IsBoolean, IsIn, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { ORDER_STATUSES } from '../sales-state-machine.helper';
 
 export class UpdateSaleDto {
@@ -21,6 +27,7 @@ export class UpdateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(120)
   payphone_transaction_id?: string;
 
   @IsOptional()

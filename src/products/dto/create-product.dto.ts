@@ -9,6 +9,7 @@ import {
   IsString,
   Min,
   ValidateNested,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CreateProductVariantDto } from './create-product-variant.dto';
@@ -22,14 +23,17 @@ import type {
 export class CreateProductDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(160)
   nombre: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(180)
   slug?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(60)
   sku_base?: string;
 
   @IsString()
@@ -47,6 +51,7 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   material?: string;
 
   @IsOptional()
@@ -86,6 +91,7 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   etiqueta_promocion?: string | null;
 
   @IsOptional()
@@ -94,10 +100,12 @@ export class CreateProductDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(160)
   meta_title?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(320)
   meta_description?: string;
 
   @IsInt()

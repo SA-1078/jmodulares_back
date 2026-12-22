@@ -1,5 +1,6 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
   ForbiddenException,
 } from '@nestjs/common';
@@ -12,6 +13,8 @@ import {
   ChangePasswordDto,
   UpdateProfileDto,
 } from './dto/profile-password.dto';
+import { runInBackground } from '../common/utils/background.util';
+import { PasswordResetService } from './password-reset.service';
 import { SystemLogsService } from '../system-logs/system-logs.service';
 import { MailService } from '../mail/mail.service';
 import {
@@ -19,25 +22,20 @@ import {
   buildPasswordResetHtml,
 } from './auth-mail.templates';
 
-interface ResetEntry {
-  code: string;
-  expiresAt: Date;
-  attempts: number;
-}
-
 @Injectable()
 export class AuthService {
-  private resetCodes = new Map<string, ResetEntry>();
+  private readonly logger = new Logger(AuthService.name);
 
   constructor(
     private usersService: UsersService,
     private jwtService: JwtService,
     private systemLogsService: SystemLogsService,
     private mailService: MailService,
+    private passwordResetService: PasswordResetService,
   ) {}
 
   async validateUser(email: string, pass: string): Promise<any> {
-    const user = await this.usersService.findByEmail(
+    const user = await this.usersService.findByEmailWithPassword(
       email.trim().toLowerCase(),
     );
     if (user && (await bcrypt.compare(pass, user.password_hash))) {
@@ -92,8 +90,9 @@ export class AuthService {
       .catch(() => {});
 
     if (user.rol === 'admin') {
-      this.mailService
-        .sendMail({
+      runInBackground(
+        'Alerta de ingreso administrativo',
+        this.mailService.sendMail({
           to: process.env.MAIL_USER || '',
           subject: `Alerta de Seguridad: Login Admin - ${user.nombre}`,
           message: buildAdminLoginAlertHtml({
@@ -102,8 +101,8 @@ export class AuthService {
             ip: simpleIp,
             browser: browserName,
           }),
-        })
-        .catch(() => {});
+        }),
+      );
     }
 
     const payload = {
@@ -136,7 +135,7 @@ export class AuthService {
     let role = 'cliente';
     if (registerDto.rol && ['admin', 'empleado'].includes(registerDto.rol)) {
       const secretCode = process.env.ADMIN_SECRET_CODE;
-      if (registerDto.codigo_secreto !== secretCode) {
+      if (!secretCode || registerDto.codigo_secreto !== secretCode) {
         throw new ForbiddenException(
           'Código secreto inválido para el rol solicitado',
         );
@@ -181,7 +180,7 @@ export class AuthService {
   }
 
   async changePassword(userId: number, dto: ChangePasswordDto) {
-    const user = await this.usersService.findOne(userId);
+    const user = await this.usersService.findByIdWithPassword(userId);
     const valid = await bcrypt.compare(dto.currentPassword, user.password_hash);
     if (!valid) {
       throw new UnauthorizedException('La contraseña actual es incorrecta');
@@ -210,60 +209,43 @@ export class AuthService {
   }
 
   async requestPasswordReset(email: string) {
-    const normalized = email.trim().toLowerCase();
-    const user = await this.usersService.findByEmail(normalized);
-    if (!user) {
-      return {
-        message: 'Si el correo existe, recibirás un código de verificación',
-      };
-    }
-
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = new Date();
-    expiresAt.setMinutes(expiresAt.getMinutes() + 15);
-    this.resetCodes.set(normalized, { code, expiresAt, attempts: 0 });
-
-    await this.mailService.sendMail({
-      to: normalized,
-      subject: 'Código de Recuperación de Contraseña - JModulares',
-      message: buildPasswordResetHtml(user.nombre, code),
-    });
-
-    return {
+    // Misma respuesta siempre, para no revelar qué correos están registrados
+    const response = {
       message: 'Si el correo existe, recibirás un código de verificación',
     };
+    const normalized = email.trim().toLowerCase();
+    const user = await this.usersService.findByEmail(normalized);
+    if (!user) return response;
+
+    const code = await this.passwordResetService.issue(user.id_usuario);
+    if (!code) return response;
+
+    await this.mailService
+      .sendMail({
+        to: normalized,
+        subject: 'Código de Recuperación de Contraseña - JModulares',
+        message: buildPasswordResetHtml(user.nombre, code),
+      })
+      .catch((err) =>
+        this.logger.error('Error sending password reset email', err.stack),
+      );
+    return response;
   }
 
   async resetPassword(email: string, code: string, newPassword: string) {
-    const normalized = email.trim().toLowerCase();
-    const storedData = this.resetCodes.get(normalized);
-    if (!storedData) {
-      throw new UnauthorizedException('Código inválido o expirado');
-    }
-    if (new Date() > storedData.expiresAt) {
-      this.resetCodes.delete(normalized);
+    const user = await this.usersService.findByEmail(
+      email.trim().toLowerCase(),
+    );
+    if (
+      !user ||
+      !(await this.passwordResetService.consume(user.id_usuario, code.trim()))
+    ) {
       throw new UnauthorizedException(
-        'El código ha expirado. Solicita uno nuevo',
+        'Código inválido o expirado. Si fallaste varias veces, solicita uno nuevo',
       );
-    }
-    if (storedData.code !== code.trim()) {
-      storedData.attempts += 1;
-      if (storedData.attempts >= 5) {
-        this.resetCodes.delete(normalized);
-        throw new UnauthorizedException(
-          'Demasiados intentos fallidos. Solicita un nuevo código',
-        );
-      }
-      throw new UnauthorizedException('Código incorrecto');
-    }
-
-    const user = await this.usersService.findByEmail(normalized);
-    if (!user) {
-      throw new UnauthorizedException('Usuario no encontrado');
     }
 
     await this.usersService.update(user.id_usuario, { password: newPassword });
-    this.resetCodes.delete(normalized);
 
     await this.systemLogsService
       .create({

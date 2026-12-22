@@ -1,8 +1,22 @@
-import { IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { QueryDto } from '../../common/dto/query.dto';
 
 export class QueryProductsDto extends QueryDto {
+  /** Ids separados por comas, para favoritos y comparador. */
+  @IsOptional()
+  @Matches(/^\d{1,9}(,\d{1,9}){0,99}$/, {
+    message: 'ids debe tener hasta 100 números separados por comas',
+  })
+  ids?: string;
+
   @IsOptional()
   @IsString()
   categoriaSlug?: string;

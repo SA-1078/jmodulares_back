@@ -8,12 +8,14 @@ import {
   IsOptional,
   IsString,
   Min,
+  MaxLength,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateCouponDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(50)
   codigo: string;
 
   @IsString()
@@ -48,6 +50,7 @@ export class UpdateCouponDto extends PartialType(CreateCouponDto) {}
 export class ValidateCouponDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(50)
   codigo: string;
 
   @IsNumber()

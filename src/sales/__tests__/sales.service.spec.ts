@@ -17,6 +17,7 @@ describe('SalesService', () => {
     create: jest.fn((_entity, data) => data),
     save: jest.fn((_entity, data) => Promise.resolve(data)),
     findOne: jest.fn(),
+    existsBy: jest.fn().mockResolvedValue(false),
   };
 
   const mockQueryRunner = {
@@ -75,7 +76,6 @@ describe('SalesService', () => {
           provide: CouponsService,
           useValue: {
             validateAndCompute: jest.fn(),
-            incrementUsage: jest.fn().mockResolvedValue(undefined),
           },
         },
         {
@@ -124,6 +124,28 @@ describe('SalesService', () => {
     expect(sale.impuesto_iva).toBe(30);
     expect(sale.costo_envio).toBe(10);
     expect(sale.total).toBe(240);
+  });
+
+  it.each([
+    ['eliminado', { producto: null }],
+    ['inactivo', { activo: false, producto: { precio_base: 100 } }],
+  ])('rechaza un producto %s', async (_case, fields) => {
+    mockInventoryService.reduceStockWithManager.mockResolvedValue({
+      id_variante: 5,
+      sku: 'JM-X',
+      ...fields,
+    });
+    await expect(
+      service.create({
+        cliente_nombre: 'Pedro',
+        cliente_email: 'pedro@example.com',
+        cliente_telefono: '0991112233',
+        tipo_entrega: 'RETIRO_LOCAL',
+        metodo_pago: 'PAYPHONE',
+        detalles: [{ id_variante: 5, cantidad: 1 }],
+      }),
+    ).rejects.toThrow('ya no está disponible');
+    expect(mockQueryRunner.rollbackTransaction).toHaveBeenCalled();
   });
 
   it('debería hacer rollback si falla el stock', async () => {

@@ -27,6 +27,11 @@ interface AuthRequest {
   user?: { userId?: number; id_usuario?: number; rol?: string };
 }
 
+function toPublicUser(user: User): Omit<User, 'password_hash'> {
+  const { password_hash: _passwordHash, ...publicUser } = user;
+  return publicUser;
+}
+
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
@@ -42,7 +47,10 @@ export class UsersController {
   @Post()
   async create(@Body() dto: CreateUserDto) {
     const user = await this.usersService.create(dto);
-    return new SuccessResponseDto('User created successfully', user);
+    return new SuccessResponseDto(
+      'User created successfully',
+      toPublicUser(user),
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -73,7 +81,10 @@ export class UsersController {
       }
     }
     const user = await this.usersService.findOne(id);
-    return new SuccessResponseDto('User retrieved successfully', user);
+    return new SuccessResponseDto(
+      'User retrieved successfully',
+      toPublicUser(user),
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -84,7 +95,10 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
   ) {
     const user = await this.usersService.update(id, dto);
-    return new SuccessResponseDto('User updated successfully', user);
+    return new SuccessResponseDto(
+      'User updated successfully',
+      toPublicUser(user),
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
@@ -92,6 +106,9 @@ export class UsersController {
   @Delete(':id')
   async remove(@Param('id', ParseIntPipe) id: number) {
     const user = await this.usersService.remove(id);
-    return new SuccessResponseDto('User deleted successfully', user);
+    return new SuccessResponseDto(
+      'User deleted successfully',
+      toPublicUser(user),
+    );
   }
 }

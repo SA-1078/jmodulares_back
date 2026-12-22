@@ -1,10 +1,23 @@
-import { IsBoolean, IsInt, IsOptional, IsString, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Min,
+  MaxLength,
+} from 'class-validator';
 
 export class UpdateInventoryDto {
   @IsOptional()
   @IsInt()
   @Min(0)
   stock_actual?: number;
+
+  /** Stock que veía quien edita; permite aplicar solo la diferencia. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stock_anterior?: number;
 
   @IsOptional()
   @IsInt()
@@ -13,6 +26,7 @@ export class UpdateInventoryDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   ubicacion_bodega?: string;
 
   @IsOptional()

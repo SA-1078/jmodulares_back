@@ -4,7 +4,7 @@ API REST para el e-commerce especializado en sillas **JModulares** (Ecuador), co
 
 ## Arquitectura y Funcionalidades
 
-- **Base de datos única en PostgreSQL**: 16 entidades relacionales y columnas `jsonb` (`productos`, `variantes_producto`, `imagenes_producto`, `categorias`, `ventas`, `detalle_venta`, `usuarios`, `configuracion_tienda`, `zonas_envio`, `cupones`, `resenas_producto`, `carritos`, `historial_vistas`, `logs_sistema`, `leads_crm`, `preguntas_frecuentes`).
+- **Base de datos única en PostgreSQL**: 17 entidades relacionales y columnas `jsonb` (`productos`, `variantes_producto`, `imagenes_producto`, `categorias`, `ventas`, `detalle_venta`, `usuarios`, `configuracion_tienda`, `zonas_envio`, `cupones`, `resenas_producto`, `carritos`, `historial_vistas`, `logs_sistema`, `leads_crm`, `preguntas_frecuentes`, `codigos_recuperacion`).
 - **Autenticación y Control de Acceso (JWT + RBAC)**:
   - Roles: `admin`, `empleado`, `cliente`.
   - Registro, login, verificación, perfil (`GET/PUT /auth/profile`), cambio de contraseña (`PUT /auth/change-password`) y recuperación por código de 6 dígitos (`POST /auth/forgot-password`, `POST /auth/reset-password`).
@@ -13,13 +13,13 @@ API REST para el e-commerce especializado en sillas **JModulares** (Ecuador), co
   - Gestión de sillas con especificaciones ergonómicas, dimensiones, precios por volumen, metadatos SEO, galería de imágenes y variantes por color/SKU.
   - Descuento y restauración transaccional de stock con bloqueo pesimista (`pessimistic_write`).
 - **Checkout, Pagos y Comprobantes**:
-  - Integración **Payphone Ecuador** (botón de pago, link de pago, confirmación server-to-server y modo `sandbox_demo`).
+  - Integración **Payphone Ecuador** (botón de pago, link de pago, confirmación server-to-server y modo `sandbox_demo`, que requiere además `PAYPHONE_DEMO_ENABLED=true` y nunca debe activarse en producción).
   - Flujo de pedidos por **WhatsApp** (`POST /whatsapp/order`) y **Transferencia bancaria**.
   - Cálculo dinámico de envíos por provincia/ciudad, cupones de descuento e IVA configurable.
   - Generación de comprobantes PDF (`FacturasModule`) con PDFKit.
 - **Analíticas, Exportación y SEO**:
   - Reportes de ventas por rango de fechas (`GET /reports/dashboard`, `GET /reports/analytics`) y exportación CSV UTF-8 con BOM para Excel (`GET /reports/sales-export`).
-  - Endpoints SEO (`GET /seo/sitemap.xml`, `GET /seo/robots.txt`, `GET /seo/og/producto/:slug`) y documentación Swagger en `/api/docs`.
+  - Endpoints SEO (`GET /seo/sitemap.xml`, `GET /seo/robots.txt`, `GET /seo/og/producto/:slug`) y documentación Swagger en `/api/docs` (desactivada con `NODE_ENV=production` salvo `SWAGGER_ENABLED=true`).
 
 ## Requisitos Previos
 
@@ -54,7 +54,7 @@ API REST para el e-commerce especializado en sillas **JModulares** (Ecuador), co
      -v admin_password='TuPasswordSeguro123!' \
      -f sql/03_create_admin.sql
    ```
-   *(Para bases ya existentes antes de Prioridad 1, ejecutar `sql/04_priority1_migrations.sql`.)*
+   *(Para bases ya existentes, ejecutar `npm run migrate` antes de desplegar: aplica las migraciones pendientes de `sql/`, desde la 04, y registra las ya aplicadas.)*
 
 4. Iniciar en desarrollo:
    ```bash
@@ -70,18 +70,35 @@ API REST para el e-commerce especializado en sillas **JModulares** (Ecuador), co
 | `npm run start:dev` | Servidor en modo desarrollo con recarga automática |
 | `npm run build` | Compila TypeScript en `dist/` |
 | `npm run start:prod` | Ejecuta el build compilado (`node dist/main`) |
-| `npm run lint` | Ejecuta ESLint (incluye límite estricto `max-lines: 350`) |
+| `npm run lint` | Ejecuta ESLint (incluye límite estricto `max-lines: 300`) |
+| `npm run migrate` | Aplica las migraciones SQL pendientes en la base del `.env` |
 | `npm test` | Ejecuta la suite de pruebas unitarias con Jest |
 
 ## Despliegue en Vercel (Dev / Staging)
+
+> Antes de publicar, sigue la guía completa: [DESPLIEGUE_VERCEL.md](DESPLIEGUE_VERCEL.md).
 
 El punto de entrada `src/main.ts` soporta arranque tradicional (`app.listen`) y exportación serverless (`export default handler`) automáticamente cuando `VERCEL=1`:
 
 - **Framework Preset**: `NestJS` (Directorio Raíz: `./`)
 - **Base de datos recomendada**: Supabase **Transaction Pooler** (IPv4, puerto **`6543`** — evita `MaxClientsInSessionMode` en serverless) o Neon mediante `DATABASE_URL` con `DB_SSL=true`, `DB_SYNC=false` y `DB_POOL_MAX=2`.
-- **Variables mínimas en Vercel**: `NODE_ENV=production`, `DATABASE_URL`, `DB_SSL=true`, `DB_SYNC=false`, `JWT_SECRET`, `ADMIN_SECRET_CODE`, `FRONTEND_URL`, `BACKEND_URL`, `ALLOW_VERCEL_PREVIEWS=true`, `PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`, `WHATSAPP_NUMBER`.
-- **Nota sobre archivos**: en Vercel los PDFs y archivos temporales se escriben en `/tmp/jmodulares-public` (efímero); para producción permanente con almacenamiento local persistente se recomienda un VPS.
+- **Variables mínimas en Vercel**: `NODE_ENV=production`, `DATABASE_URL`, `DB_SSL=true`, `DB_SYNC=false`, `JWT_SECRET`, `ADMIN_SECRET_CODE`, `FRONTEND_URL`, `BACKEND_URL`, `ALLOW_VERCEL_PREVIEWS` (`false` en producción), `PAYPHONE_TOKEN`, `PAYPHONE_STORE_ID`, `WHATSAPP_NUMBER`.
+- **Nota sobre archivos**: en Vercel las imágenes sin almacenamiento externo se escriben en `/tmp/jmodulares-public` (efímero). Las imágenes de producto se guardan en Supabase Storage si se definen `SUPABASE_URL` y `SUPABASE_SERVICE_ROLE_KEY` (bucket público `SUPABASE_STORAGE_BUCKET`, por defecto `product-images`). Para producción permanente con almacenamiento local persistente se recomienda un VPS.
+
+## Despliegue en VPS (GitHub Actions)
+
+Cada push a `main` ejecuta ESLint, compilación y tests; solo si pasan, se conecta al VPS, compila, ejecuta `npm run migrate` y reinicia PM2. La carpeta y el nombre del proceso se cambian con las variables del repositorio `DEPLOY_PATH` y `PM2_APP_NAME` (por defecto `/opt/promotors-backend` y `promotors-backend`). En Vercel las migraciones no se ejecutan solas.
+
+## Pedidos sin pagar
+
+Los pedidos Payphone/PayPal en `PENDIENTE_PAGO` se cancelan y devuelven su stock tras `PENDING_ORDER_TTL_HOURS` (48 por defecto). Transferencia y efectivo no vencen salvo que se defina `PENDING_MANUAL_ORDER_TTL_HOURS`. En un VPS se revisa cada 5 minutos; en Vercel, solo al crear un pedido.
 
 ## Regla de Calidad del Proyecto
 
-Ningún archivo fuente o de prueba en `src/` o `test/` puede superar las **350 líneas totales**, validado automáticamente por ESLint (`max-lines`).
+Ningún archivo de código o configuración escrito a mano (fuentes, pruebas, scripts, SQL) puede superar las **300 líneas**. ESLint lo valida en el código (`max-lines`). Si un archivo se acerca al límite, divídelo antes de añadir código. Exentos, por ser generados: `package-lock.json`, `dist/`, `node_modules/`, `logs/` y la colección exportada de Postman.
+
+Compruébalo antes de terminar una tarea; la salida debe estar vacía:
+
+```bash
+git ls-files -co --exclude-standard | grep -vE 'package-lock\.json|^dist/|postman_collection\.json' | tr '\n' '\0' | xargs -0 wc -l | awk '$1>300 && $2!="total"'
+```

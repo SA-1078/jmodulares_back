@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { CredentialsThrottlerGuard } from './credentials-throttler.guard';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -28,6 +29,7 @@ interface AuthRequest {
 export class AuthController {
   constructor(private authService: AuthService) {}
 
+  @UseGuards(CredentialsThrottlerGuard)
   @Post('login')
   async login(@Body() loginDto: LoginDto, @Req() req?: Request) {
     const ip =
@@ -96,12 +98,14 @@ export class AuthController {
     });
   }
 
+  @UseGuards(CredentialsThrottlerGuard)
   @Post('forgot-password')
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
     const result = await this.authService.requestPasswordReset(dto.email);
     return new SuccessResponseDto(result.message, null);
   }
 
+  @UseGuards(CredentialsThrottlerGuard)
   @Post('reset-password')
   async resetPassword(@Body() dto: ResetPasswordDto) {
     const result = await this.authService.resetPassword(

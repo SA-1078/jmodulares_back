@@ -2,13 +2,23 @@ import { SelectQueryBuilder } from 'typeorm';
 import { Product } from './entities/product.entity';
 import { QueryProductsDto } from './dto/query-products.dto';
 
+const VARIANT_OF_PRODUCT =
+  'SELECT 1 FROM variantes_producto pv WHERE pv.id_producto = product.id_producto';
+
 export function applyProductFilters(
   query: SelectQueryBuilder<Product>,
   queryDto: QueryProductsDto,
 ): SelectQueryBuilder<Product> {
+  if (queryDto.ids) {
+    query.andWhere('product.id_producto IN (:...ids)', {
+      ids: queryDto.ids.split(',').map(Number),
+    });
+  }
+
   if (queryDto.search) {
     query.andWhere(
-      '(product.nombre ILIKE :search OR product.descripcion ILIKE :search OR product.material ILIKE :search OR variant.sku ILIKE :search OR variant.color_nombre ILIKE :search)',
+      '(product.nombre ILIKE :search OR product.descripcion ILIKE :search OR product.material ILIKE :search OR ' +
+        `EXISTS (${VARIANT_OF_PRODUCT} AND (pv.sku ILIKE :search OR pv.color_nombre ILIKE :search)))`,
       { search: `%${queryDto.search}%` },
     );
   }
@@ -25,10 +35,15 @@ export function applyProductFilters(
     });
   }
 
-  if (queryDto.color) {
-    query.andWhere('variant.color_nombre ILIKE :color', {
-      color: `%${queryDto.color}%`,
-    });
+  // Una misma variante debe cumplir color y disponibilidad a la vez
+  const onlyAvailable = queryDto.soloDisponibles === 'true';
+  if (queryDto.color || onlyAvailable) {
+    const color = queryDto.color ? ' AND pv.color_nombre ILIKE :color' : '';
+    const stock = onlyAvailable ? ' AND pv.stock_actual > 0' : '';
+    query.andWhere(
+      `EXISTS (${VARIANT_OF_PRODUCT} AND pv.activo = true${color}${stock})`,
+      queryDto.color ? { color: `%${queryDto.color}%` } : {},
+    );
   }
 
   if (queryDto.material) {
@@ -49,10 +64,6 @@ export function applyProductFilters(
       'COALESCE(product.precio_oferta, product.precio_base) <= :maxPrecio',
       { maxPrecio: queryDto.maxPrecio },
     );
-  }
-
-  if (queryDto.soloDisponibles === 'true') {
-    query.andWhere('variant.stock_actual > 0 AND variant.activo = true');
   }
 
   if (queryDto.destacados === 'true') {
@@ -86,11 +97,10 @@ export function applyProductFilters(
       query.orderBy('product.nombre', 'ASC');
       break;
     default:
-      query
-        .orderBy('product.es_destacado', 'DESC')
-        .addOrderBy('product.id_producto', 'DESC');
+      query.orderBy('product.es_destacado', 'DESC');
       break;
   }
 
-  return query;
+  // Desempate: sin él, dos páginas podrían repetir u omitir productos
+  return query.addOrderBy('product.id_producto', 'DESC');
 }

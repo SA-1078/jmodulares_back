@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { FindOptionsWhere, Like, Repository } from 'typeorm';
 import { Faq } from './entities/faq.entity';
 import { CreateFaqDto } from './dto/create-faq.dto';
 import { UpdateFaqDto } from './dto/update-faq.dto';
@@ -55,10 +55,21 @@ export class FaqService {
     };
   }
 
+  /** Las preguntas sin publicar solo se ven en el panel. */
+  async findOnePublic(id: number): Promise<Faq> {
+    return this.findOneBy({ id_faq: id, activo: true });
+  }
+
   async findOne(id: number): Promise<Faq> {
-    const faq = await this.faqRepository.findOne({ where: { id_faq: id } });
+    return this.findOneBy({ id_faq: id });
+  }
+
+  private async findOneBy(where: FindOptionsWhere<Faq>): Promise<Faq> {
+    const faq = await this.faqRepository.findOne({ where });
     if (!faq) {
-      throw new NotFoundException(`FAQ con ID ${id} no encontrada`);
+      throw new NotFoundException(
+        `FAQ con ID ${Number(where.id_faq)} no encontrada`,
+      );
     }
     return faq;
   }

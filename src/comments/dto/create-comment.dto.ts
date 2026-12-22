@@ -5,6 +5,7 @@ import {
   IsString,
   Max,
   Min,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateCommentDto {
@@ -14,6 +15,7 @@ export class CreateCommentDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   autor_nombre?: string;
 
   @IsInt()

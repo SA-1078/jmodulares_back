@@ -6,6 +6,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateProductVariantDto {
@@ -15,18 +16,22 @@ export class CreateProductVariantDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(80)
   sku: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(60)
   color_nombre: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(20)
   color_hex?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   acabado?: string;
 
   @IsOptional()
@@ -38,6 +43,12 @@ export class CreateProductVariantDto {
   @Min(0)
   stock_actual: number;
 
+  /** Stock que veía quien edita; permite aplicar solo la diferencia. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  stock_anterior?: number;
+
   @IsOptional()
   @IsInt()
   @Min(0)
@@ -45,6 +56,7 @@ export class CreateProductVariantDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   ubicacion_bodega?: string;
 
   @IsOptional()

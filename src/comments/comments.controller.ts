@@ -8,8 +8,12 @@ import {
   ParseIntPipe,
   Delete,
   UseGuards,
+  Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
+import { getAuthUserId, isStaff } from '../auth/auth-user.util';
+import type { AuthRequest, OptionalAuthRequest } from '../auth/auth-user.util';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -23,15 +27,23 @@ import { SuccessResponseDto } from '../common/dto/response.dto';
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Post()
-  async create(@Body() dto: CreateCommentDto) {
-    const comment = await this.commentsService.create(dto);
+  async create(@Body() dto: CreateCommentDto, @Req() req: OptionalAuthRequest) {
+    // El autor sale del token, nunca de la petición. Sin sesión queda pendiente
+    // de aprobación.
+    const comment = await this.commentsService.create({
+      ...dto,
+      usuario_id: req.user ? getAuthUserId({ user: req.user }) : undefined,
+      moderado: Boolean(req.user),
+    });
     return new SuccessResponseDto('Comment added successfully', comment);
   }
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Get()
-  async findAll() {
-    const comments = await this.commentsService.findAll();
+  async findAll(@Req() req: OptionalAuthRequest) {
+    const comments = await this.commentsService.findAll(isStaff(req.user));
     return new SuccessResponseDto('Comments retrieved successfully', comments);
   }
 
@@ -52,8 +64,12 @@ export class CommentsController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateCommentDto,
+    @Req() req: AuthRequest,
   ) {
-    const updatedComment = await this.commentsService.update(id, dto);
+    const updatedComment = await this.commentsService.update(id, dto, {
+      userId: getAuthUserId(req),
+      isStaff: isStaff(req.user),
+    });
     return new SuccessResponseDto(
       'Comment updated successfully',
       updatedComment,

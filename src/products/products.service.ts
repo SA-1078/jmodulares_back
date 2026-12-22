@@ -1,4 +1,6 @@
 import {
+  ConflictException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
@@ -7,7 +9,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { paginate, Pagination } from 'nestjs-typeorm-paginate';
 import { Product } from './entities/product.entity';
 import { ProductVariant } from './entities/product-variant.entity';
@@ -16,8 +18,17 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { QueryProductsDto } from './dto/query-products.dto';
 import { applyProductFilters } from './products-query.helper';
+import { loadProductFacets, ProductFacets } from './products-facets.helper';
+import { attachProductRelations } from './products-relations.helper';
+import { syncProductChildren } from './products-children.helper';
 import { toSlug } from '../common/utils/slug.util';
+import { isInvalidDataError } from '../database/invalid-data.filter';
 import { ViewHistoryService } from '../view-history/view-history.service';
+
+const RELATIONS_ORDER = {
+  variantes: { id_variante: 'ASC' },
+  imagenes: { orden: 'ASC' },
+} as const;
 
 @Injectable()
 export class ProductsService {
@@ -28,8 +39,6 @@ export class ProductsService {
     private readonly productRepository: Repository<Product>,
     @InjectRepository(ProductVariant)
     private readonly variantRepository: Repository<ProductVariant>,
-    @InjectRepository(ProductImage)
-    private readonly imageRepository: Repository<ProductImage>,
     @Inject(forwardRef(() => ViewHistoryService))
     private readonly viewHistoryService: ViewHistoryService,
   ) {}
@@ -55,6 +64,17 @@ export class ProductsService {
     }
   }
 
+  private rethrowSaveError(err: any, message: string): never {
+    if (err instanceof HttpException || isInvalidDataError(err)) throw err;
+    if (err.code === '23505') {
+      throw new ConflictException(
+        'Ya existe un producto o variante con ese SKU o slug. No se guardó ningún cambio.',
+      );
+    }
+    this.logger.error(message, err.stack);
+    throw new InternalServerErrorException(message);
+  }
+
   async create(dto: CreateProductDto): Promise<Product> {
     try {
       const { variantes, imagenes, stock, ...productFields } = dto;
@@ -66,46 +86,54 @@ export class ProductsService {
         imagenes?.[0]?.url ||
         null;
 
-      const product = this.productRepository.create({
-        ...productFields,
-        slug,
-        imagen_principal: defaultImage,
-      });
-      const saved = await this.productRepository.save(product);
+      const savedId = await this.productRepository.manager.transaction(
+        async (manager) => {
+          const productRepository = manager.getRepository(Product);
+          const variantRepository = manager.getRepository(ProductVariant);
+          const imageRepository = manager.getRepository(ProductImage);
+          const saved = await productRepository.save(
+            productRepository.create({
+              ...productFields,
+              slug,
+              imagen_principal: defaultImage,
+            }),
+          );
 
-      const variantList =
-        variantes && variantes.length > 0
-          ? variantes
-          : [
-              {
-                sku: `${(dto.sku_base || slug).toUpperCase().slice(0, 24)}-STD`,
-                color_nombre: 'Negro',
-                color_hex: '#1F2937',
-                stock_actual: stock ?? 10,
-                imagen_url: defaultImage ?? undefined,
-              },
-            ];
+          const variantList =
+            variantes && variantes.length > 0
+              ? variantes
+              : [
+                  {
+                    sku: `${(dto.sku_base || slug).toUpperCase().slice(0, 24)}-STD`,
+                    color_nombre: 'Negro',
+                    color_hex: '#1F2937',
+                    stock_actual: stock ?? 10,
+                    imagen_url: defaultImage ?? undefined,
+                  },
+                ];
 
-      const createdVariants = variantList.map((v) =>
-        this.variantRepository.create({ ...v, id_producto: saved.id_producto }),
+          const createdVariants = variantList.map((v) =>
+            variantRepository.create({ ...v, id_producto: saved.id_producto }),
+          );
+          await variantRepository.save(createdVariants);
+
+          if (imagenes && imagenes.length > 0) {
+            const createdImages = imagenes.map((img, idx) =>
+              imageRepository.create({
+                ...img,
+                orden: img.orden ?? idx,
+                id_producto: saved.id_producto,
+              }),
+            );
+            await imageRepository.save(createdImages);
+          }
+          return saved.id_producto;
+        },
       );
-      await this.variantRepository.save(createdVariants);
 
-      if (imagenes && imagenes.length > 0) {
-        const createdImages = imagenes.map((img, idx) =>
-          this.imageRepository.create({
-            ...img,
-            orden: img.orden ?? idx,
-            id_producto: saved.id_producto,
-          }),
-        );
-        await this.imageRepository.save(createdImages);
-      }
-
-      return this.findOne(saved.id_producto);
+      return await this.findOne(savedId);
     } catch (err) {
-      this.logger.error('Error creating product', err.stack);
-      throw new InternalServerErrorException('Failed to create product');
+      this.rethrowSaveError(err, 'Failed to create product');
     }
   }
 
@@ -115,22 +143,27 @@ export class ProductsService {
       const limit = Math.min(queryDto.limit || 24, 100);
       const query = this.productRepository
         .createQueryBuilder('product')
-        .leftJoinAndSelect('product.categoria', 'category')
-        .leftJoinAndSelect('product.variantes', 'variant')
-        .leftJoinAndSelect('product.imagenes', 'image');
+        .leftJoinAndSelect('product.categoria', 'category');
 
       applyProductFilters(query, queryDto);
-      return await paginate<Product>(query, { page, limit });
+      const result = await paginate<Product>(query, { page, limit });
+      await attachProductRelations(this.productRepository, result.items);
+      return result;
     } catch (err) {
       this.logger.error('Error retrieving products', err.stack);
       throw new InternalServerErrorException('Failed to retrieve products');
     }
   }
 
+  async getFacets(categoriaSlug?: string): Promise<ProductFacets> {
+    return loadProductFacets(this.productRepository, categoriaSlug);
+  }
+
   async findOne(id: number): Promise<Product> {
     const product = await this.productRepository.findOne({
       where: { id_producto: id },
       relations: ['categoria', 'variantes', 'imagenes'],
+      order: RELATIONS_ORDER,
     });
     if (!product) {
       throw new NotFoundException(`Product with ID ${id} not found`);
@@ -142,6 +175,7 @@ export class ProductsService {
     const product = await this.productRepository.findOne({
       where: { slug },
       relations: ['categoria', 'variantes', 'imagenes'],
+      order: RELATIONS_ORDER,
     });
     if (!product) {
       throw new NotFoundException(`Product with slug "${slug}" not found`);
@@ -154,7 +188,7 @@ export class ProductsService {
       where: { id_variante: variantId },
       relations: ['producto', 'producto.categoria'],
     });
-    if (!variant) {
+    if (!variant?.producto || variant.activo === false) {
       throw new NotFoundException(`Variant with ID ${variantId} not found`);
     }
     return variant;
@@ -176,50 +210,16 @@ export class ProductsService {
       );
     }
 
-    Object.assign(product, fields);
-    await this.productRepository.save(product);
+    try {
+      await this.productRepository.manager.transaction(async (manager) => {
+        const productRepository = manager.getRepository(Product);
+        Object.assign(product, fields);
+        await productRepository.save(product);
 
-    if (variantes) {
-      const keptIds = variantes
-        .map((v) => v.id_variante)
-        .filter((vid): vid is number => typeof vid === 'number');
-
-      if (keptIds.length > 0) {
-        await this.variantRepository.delete({
-          id_producto: id,
-          id_variante: Not(In(keptIds)),
-        });
-      } else {
-        await this.variantRepository.delete({ id_producto: id });
-      }
-
-      for (const v of variantes) {
-        if (v.id_variante) {
-          await this.variantRepository.update(
-            { id_variante: v.id_variante, id_producto: id },
-            v,
-          );
-        } else {
-          await this.variantRepository.save(
-            this.variantRepository.create({ ...v, id_producto: id }),
-          );
-        }
-      }
-    }
-
-    if (imagenes) {
-      await this.imageRepository.delete({ id_producto: id });
-      if (imagenes.length > 0) {
-        await this.imageRepository.save(
-          imagenes.map((img, idx) =>
-            this.imageRepository.create({
-              ...img,
-              orden: img.orden ?? idx,
-              id_producto: id,
-            }),
-          ),
-        );
-      }
+        await syncProductChildren(manager, id, { variantes, imagenes });
+      });
+    } catch (err) {
+      this.rethrowSaveError(err, 'Failed to update product');
     }
 
     return this.findOne(id);

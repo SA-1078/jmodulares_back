@@ -4,6 +4,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateSystemLogDto {
@@ -13,10 +14,12 @@ export class CreateSystemLogDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   accion: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(60)
   ip?: string;
 
   @IsOptional()

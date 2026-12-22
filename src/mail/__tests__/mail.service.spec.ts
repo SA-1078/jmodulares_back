@@ -41,6 +41,30 @@ describe('MailService', () => {
       expect(result.messageId).toBe('12345');
     });
 
+    it.each([
+      [undefined, 465, true],
+      ['587', 587, false],
+    ])(
+      'usa MAIL_PORT=%s y verifica el certificado',
+      async (value, port, secure) => {
+        const previous = process.env.MAIL_PORT;
+        if (value) process.env.MAIL_PORT = value;
+        else delete process.env.MAIL_PORT;
+        mockTransporter.sendMail.mockResolvedValue({ messageId: '1' });
+        await service.sendMail({ to: 'a@b.com', subject: 's', message: 'm' });
+        if (previous === undefined) delete process.env.MAIL_PORT;
+        else process.env.MAIL_PORT = previous;
+        expect(nodemailer.createTransport).toHaveBeenCalledWith(
+          expect.objectContaining({
+            port,
+            secure,
+            requireTLS: !secure,
+            tls: expect.objectContaining({ rejectUnauthorized: true }),
+          }),
+        );
+      },
+    );
+
     it('deberia lanzar InternalServerErrorException en caso de error', async () => {
       mockTransporter.sendMail.mockRejectedValue(new Error('Mail error'));
 

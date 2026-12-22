@@ -1,5 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthService } from '../auth.service';
+import { PasswordResetService } from '../password-reset.service';
 import { UsersService } from '../../users/users.service';
 import { JwtService } from '@nestjs/jwt';
 import { SystemLogsService } from '../../system-logs/system-logs.service';
@@ -25,6 +26,8 @@ describe('AuthService', () => {
 
   const mockUsersService = {
     findByEmail: jest.fn(),
+    findByEmailWithPassword: jest.fn(),
+    findByIdWithPassword: jest.fn(),
     create: jest.fn(),
     findOne: jest.fn(),
     update: jest.fn(),
@@ -36,6 +39,7 @@ describe('AuthService', () => {
   const mockSystemLogsService = {
     create: jest.fn().mockResolvedValue({}),
   };
+  const mockPasswordResetService = { issue: jest.fn(), consume: jest.fn() };
   const mockMailService = { sendMail: jest.fn().mockResolvedValue({}) };
 
   beforeEach(async () => {
@@ -45,6 +49,7 @@ describe('AuthService', () => {
         { provide: UsersService, useValue: mockUsersService },
         { provide: JwtService, useValue: mockJwtService },
         { provide: SystemLogsService, useValue: mockSystemLogsService },
+        { provide: PasswordResetService, useValue: mockPasswordResetService },
         { provide: MailService, useValue: mockMailService },
       ],
     }).compile();
@@ -62,7 +67,7 @@ describe('AuthService', () => {
   });
 
   it('debería validar usuario y omitir password_hash', async () => {
-    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    mockUsersService.findByEmailWithPassword.mockResolvedValue(mockUser);
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
     const result = await service.validateUser('test@example.com', 'pass');
     expect(result).not.toHaveProperty('password_hash');
@@ -70,7 +75,7 @@ describe('AuthService', () => {
   });
 
   it('debería hacer login y devolver token', async () => {
-    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    mockUsersService.findByEmailWithPassword.mockResolvedValue(mockUser);
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
     const result = await service.login({
       email: 'test@example.com',
@@ -81,7 +86,7 @@ describe('AuthService', () => {
   });
 
   it('debería lanzar UnauthorizedException con credenciales inválidas', async () => {
-    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    mockUsersService.findByEmailWithPassword.mockResolvedValue(mockUser);
     (bcrypt.compare as jest.Mock).mockResolvedValue(false);
     await expect(
       service.login({ email: 'test@example.com', password: 'wrong' }),
@@ -113,6 +118,20 @@ describe('AuthService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('debería rechazar rol admin si ADMIN_SECRET_CODE no está configurado', async () => {
+    delete process.env.ADMIN_SECRET_CODE;
+    await expect(
+      service.register({
+        nombre: 'Admin',
+        email: 'admin@test.com',
+        telefono: '0999999999',
+        password: 'pass',
+        rol: 'admin',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockUsersService.create).not.toHaveBeenCalled();
+  });
+
   it('debería actualizar perfil omitiendo password_hash', async () => {
     mockUsersService.updateProfile.mockResolvedValue({
       ...mockUser,
@@ -128,7 +147,7 @@ describe('AuthService', () => {
   });
 
   it('debería validar contraseña actual al cambiar contraseña', async () => {
-    mockUsersService.findOne.mockResolvedValue(mockUser);
+    mockUsersService.findByIdWithPassword.mockResolvedValue(mockUser);
     (bcrypt.compare as jest.Mock).mockResolvedValue(false);
     await expect(
       service.changePassword(1, {
@@ -138,8 +157,31 @@ describe('AuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
-  it('debería incluir token_version (tv) al firmar JWT y revocarlo al cerrar sesión', async () => {
+  it('no revela si el correo existe aunque falle el envío', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(null);
+    const unknown = await service.requestPasswordReset('no@test.com');
     mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    mockPasswordResetService.issue.mockResolvedValue('123456');
+    mockMailService.sendMail.mockRejectedValue(new Error('SMTP'));
+    expect(await service.requestPasswordReset(mockUser.email)).toEqual(unknown);
+  });
+
+  it('solo cambia la contraseña si el código es válido', async () => {
+    mockUsersService.findByEmail.mockResolvedValue(mockUser);
+    mockPasswordResetService.consume.mockResolvedValue(false);
+    await expect(
+      service.resetPassword(mockUser.email, '000000', 'nueva123'),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(mockUsersService.update).not.toHaveBeenCalled();
+    mockPasswordResetService.consume.mockResolvedValue(true);
+    await service.resetPassword(mockUser.email, '123456', 'nueva123');
+    expect(mockUsersService.update).toHaveBeenCalledWith(1, {
+      password: 'nueva123',
+    });
+  });
+
+  it('debería incluir token_version (tv) al firmar JWT y revocarlo al cerrar sesión', async () => {
+    mockUsersService.findByEmailWithPassword.mockResolvedValue(mockUser);
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
     await service.login({ email: 'test@example.com', password: 'pass' });

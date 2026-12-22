@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { getPrimaryFrontendUrl } from '../common/utils/frontend-url.util';
+import { escapeHtml } from '../common/utils/html.util';
 import { ProductsService } from '../products/products.service';
 import { CategoriesService } from '../categories/categories.service';
 
@@ -10,9 +12,7 @@ export class SeoService {
   ) {}
 
   async generateSitemapXml(): Promise<string> {
-    const baseUrl = (
-      process.env.FRONTEND_URL || 'http://localhost:5173'
-    ).replace(/\/$/, '');
+    const baseUrl = getPrimaryFrontendUrl();
 
     const [products, categoriesRes] = await Promise.all([
       this.productsService.findAllActiveSlugs(),
@@ -22,6 +22,10 @@ export class SeoService {
     const urls: string[] = [
       `${baseUrl}/`,
       `${baseUrl}/tienda`,
+      `${baseUrl}/elegir-silla`,
+      `${baseUrl}/empresas`,
+      `${baseUrl}/preguntas-frecuentes`,
+      `${baseUrl}/contacto`,
       `${baseUrl}/rastrear`,
       ...categoriesRes.items.map(
         (cat) => `${baseUrl}/tienda?categoria=${encodeURIComponent(cat.slug)}`,
@@ -34,7 +38,7 @@ export class SeoService {
     const entries = urls
       .map(
         (loc) =>
-          `  <url>\n    <loc>${loc}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`,
+          `  <url>\n    <loc>${escapeHtml(loc)}</loc>\n    <changefreq>weekly</changefreq>\n  </url>`,
       )
       .join('\n');
 
@@ -49,18 +53,21 @@ export class SeoService {
   }
 
   async buildProductOgHtml(slug: string): Promise<string> {
-    const frontendUrl = (
-      process.env.FRONTEND_URL || 'http://localhost:5173'
-    ).replace(/\/$/, '');
+    const frontendUrl = getPrimaryFrontendUrl();
     const product = await this.productsService.findBySlug(slug);
-    const title = product.meta_title || `${product.nombre} | JModulares`;
-    const description =
-      product.meta_description || product.descripcion.slice(0, 160);
+    const title = escapeHtml(
+      product.meta_title || `${product.nombre} | JModulares`,
+    );
+    const description = escapeHtml(
+      product.meta_description || product.descripcion.slice(0, 160),
+    );
     const price = Number(product.precio_oferta ?? product.precio_base).toFixed(
       2,
     );
-    const image = product.imagen_principal || product.imagenes?.[0]?.url || '';
-    const targetUrl = `${frontendUrl}/producto/${product.slug}`;
+    const image = escapeHtml(
+      product.imagen_principal || product.imagenes?.[0]?.url,
+    );
+    const targetUrl = `${frontendUrl}/producto/${encodeURIComponent(product.slug)}`;
 
     return `<!doctype html>
 <html lang="es">

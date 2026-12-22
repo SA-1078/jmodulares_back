@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { PayphoneService } from '../payphone.service';
 import { SalesService } from '../../sales/sales.service';
 import { FacturasService } from '../../facturas/facturas.service';
@@ -30,6 +31,7 @@ describe('PayphoneService', () => {
 
   beforeEach(async () => {
     process.env.PAYPHONE_TOKEN = 'sandbox_demo';
+    process.env.PAYPHONE_DEMO_ENABLED = 'true';
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PayphoneService,
@@ -67,6 +69,14 @@ describe('PayphoneService', () => {
       'DEMO-999001',
     );
     expect(mockFacturasService.generateFactura).toHaveBeenCalledWith(1);
+  });
+
+  it('no debería aprobar pagos demo si el modo demo no está activado', async () => {
+    delete process.env.PAYPHONE_DEMO_ENABLED;
+    await expect(
+      service.confirmTransaction(1, 'JM-2026-123456', 'true'),
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(mockSalesService.markAsPaidByOrderCode).not.toHaveBeenCalled();
   });
 
   it('debería ser idempotente si el pedido ya estaba PAGADO', async () => {

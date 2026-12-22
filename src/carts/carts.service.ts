@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Cart, StoredCartItem } from './entities/cart.entity';
 import { CreateCartDto } from './dto/create-cart.dto';
+import { resolveUnitPrice } from '../sales/sales-pricing.helper';
 import { ProductsService } from '../products/products.service';
 
 @Injectable()
@@ -21,11 +22,7 @@ export class CartsService {
       const variant = await this.productsService.findVariantById(
         item.id_variante,
       );
-      const unitPrice = Number(
-        variant.precio_variante ??
-          variant.producto.precio_oferta ??
-          variant.producto.precio_base,
-      );
+      const unitPrice = resolveUnitPrice(variant, item.cantidad);
       calculatedItems.push({
         id_producto: variant.id_producto,
         id_variante: variant.id_variante,

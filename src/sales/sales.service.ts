@@ -1,10 +1,15 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
-import { paginate, Pagination } from 'nestjs-typeorm-paginate';
+import { Pagination } from 'nestjs-typeorm-paginate';
 import { Sale } from './sale.entity';
 import { SaleDetail } from './sale-detail.entity';
-import { ProductVariant } from '../products/entities/product-variant.entity';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
 import { QueryDto } from '../common/dto/query.dto';
@@ -14,20 +19,30 @@ import { MailService } from '../mail/mail.service';
 import { ShippingService } from '../shipping/shipping.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { StoreConfigService } from '../store-config/store-config.service';
+import { computeOrderTotals } from './sales-pricing.helper';
 import {
-  computeOrderTotals,
-  generateOrderCode,
-  resolveUnitPrice,
-} from './sales-pricing.helper';
+  buildCustomerAndDelivery,
+  buildUniqueOrderCode,
+} from './sales-builder.helper';
+import { paginateSales, sumConfirmedRevenue } from './sales-query.helper';
 import { OrderStatus } from './sales-state-machine.helper';
+import { prepareSaleDetails } from './sales-details.helper';
+import { reserveCouponUsage } from '../coupons/coupon-usage.helper';
+import { notifyOrderCreated } from './sales-notifications.helper';
+import {
+  cancelExpiredOrders,
+  EXPIRATION_CHECK_INTERVAL_MS,
+} from './sales-expiration.helper';
 import {
   removeOrderSafely,
   updateOrderWithStateMachine,
 } from './sales-lifecycle.helper';
 
 @Injectable()
-export class SalesService {
+export class SalesService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SalesService.name);
+  private expirationTimer?: NodeJS.Timeout;
+  private lastExpirationCheck = 0;
 
   constructor(
     @InjectRepository(Sale)
@@ -41,78 +56,79 @@ export class SalesService {
     private readonly storeConfigService: StoreConfigService,
   ) {}
 
+  onModuleInit() {
+    // En serverless no hay proceso permanente: se revisa al crear pedidos
+    if (process.env.VERCEL === '1') return;
+    this.expirationTimer = setInterval(
+      () => void this.releaseExpiredOrders(),
+      EXPIRATION_CHECK_INTERVAL_MS,
+    );
+    this.expirationTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.expirationTimer);
+  }
+
+  /** Cancela los pedidos sin pagar vencidos y devuelve su stock. */
+  async releaseExpiredOrders(): Promise<void> {
+    this.lastExpirationCheck = Date.now();
+    await cancelExpiredOrders(this.saleRepository, this.logger, (id, dto) =>
+      this.update(id, dto),
+    );
+  }
+
   async create(
     dto: CreateSaleDto,
     authenticatedUserId?: number | null,
   ): Promise<Sale> {
+    if (Date.now() - this.lastExpirationCheck >= EXPIRATION_CHECK_INTERVAL_MS) {
+      await this.releaseExpiredOrders();
+    }
+    // Todo lo que consulte la base dentro de la transacción debe usar su misma
+    // conexión: pedir otra bloquea el checkout cuando el pool se agota.
+    const config = await this.storeConfigService.getConfig();
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
-      const config = await this.storeConfigService.getConfig();
       const isWhatsapp = dto.metodo_pago === 'WHATSAPP';
       const shouldDeductStock = !isWhatsapp;
 
-      let subtotal = 0;
-      let totalWeightKg = 0;
-      const preparedDetails: Partial<SaleDetail>[] = [];
-
-      for (const item of dto.detalles) {
-        const variant = shouldDeductStock
-          ? await this.inventoryService.reduceStockWithManager(
-              queryRunner.manager,
-              item.id_variante,
-              item.cantidad,
-            )
-          : await queryRunner.manager.findOne(ProductVariant, {
-              where: { id_variante: item.id_variante },
-              relations: ['producto'],
-            });
-
-        if (!variant) {
-          throw new NotFoundException(
-            `Variante #${item.id_variante} no encontrada`,
-          );
-        }
-
-        const unitPrice = resolveUnitPrice(variant, item.cantidad);
-        const lineSubtotal = Number((unitPrice * item.cantidad).toFixed(2));
-        subtotal += lineSubtotal;
-        totalWeightKg +=
-          Number(variant.producto?.peso_envio_kg || 8) * item.cantidad;
-
-        preparedDetails.push({
-          id_producto: variant.id_producto,
-          id_variante: variant.id_variante,
-          nombre_producto: variant.producto?.nombre || 'Silla JModulares',
-          sku_variante: variant.sku,
-          color_seleccionado: variant.color_nombre,
-          cantidad: item.cantidad,
-          precio_unitario: unitPrice,
-          subtotal: lineSubtotal,
-        });
-      }
+      const { subtotal, totalWeightKg, preparedDetails } =
+        await prepareSaleDetails(
+          queryRunner.manager,
+          this.inventoryService,
+          dto.detalles,
+          shouldDeductStock,
+        );
 
       let descuento = 0;
-      let appliedCouponId: number | null = null;
       if (dto.codigo_cupon) {
         const couponRes = await this.couponsService.validateAndCompute(
           dto.codigo_cupon,
           subtotal,
+          queryRunner.manager,
         );
         descuento = couponRes.descuento;
-        appliedCouponId = couponRes.coupon.id_cupon;
+        await reserveCouponUsage(
+          queryRunner.manager,
+          couponRes.coupon.id_cupon,
+        );
       }
 
-      const shippingRes = await this.shippingService.calculate({
-        tipo_entrega: dto.tipo_entrega,
-        id_zona: dto.id_zona_envio,
-        ciudad: dto.ciudad,
-        provincia: dto.provincia,
-        subtotal: Math.max(subtotal - descuento, 0),
-        peso_total_kg: totalWeightKg,
-      });
+      const shippingRes = await this.shippingService.calculate(
+        {
+          tipo_entrega: dto.tipo_entrega,
+          id_zona: dto.id_zona_envio,
+          ciudad: dto.ciudad,
+          provincia: dto.provincia,
+          subtotal: Math.max(subtotal - descuento, 0),
+          peso_total_kg: totalWeightKg,
+        },
+        { manager: queryRunner.manager, config },
+      );
 
       const totals = computeOrderTotals({
         subtotal,
@@ -126,22 +142,9 @@ export class SalesService {
         : 'PENDIENTE_PAGO';
 
       const sale = queryRunner.manager.create(Sale, {
-        codigo_orden: generateOrderCode(),
+        codigo_orden: await buildUniqueOrderCode(queryRunner.manager),
         id_usuario: authenticatedUserId ?? null,
-        cliente_nombre: dto.cliente_nombre,
-        cliente_tipo_id: dto.cliente_tipo_id ?? null,
-        cliente_identificacion: dto.cliente_identificacion ?? null,
-        cliente_razon_social: dto.cliente_razon_social ?? null,
-        cliente_email: dto.cliente_email,
-        cliente_telefono: dto.cliente_telefono,
-        tipo_entrega: dto.tipo_entrega,
-        provincia: dto.provincia ?? shippingRes.zona?.provincia ?? null,
-        ciudad: dto.ciudad ?? shippingRes.zona?.ciudad ?? null,
-        direccion_entrega: dto.direccion_entrega ?? null,
-        referencia_direccion: dto.referencia_direccion ?? null,
-        fecha_entrega_preferida: dto.fecha_entrega_preferida ?? null,
-        horario_entrega: dto.horario_entrega ?? null,
-        notas_pedido: dto.notas_pedido ?? null,
+        ...buildCustomerAndDelivery(dto, shippingRes.zona),
         codigo_cupon: dto.codigo_cupon?.trim().toUpperCase() ?? null,
         ...totals,
         metodo_pago: dto.metodo_pago,
@@ -158,29 +161,14 @@ export class SalesService {
 
       await queryRunner.commitTransaction();
 
-      if (appliedCouponId) {
-        this.couponsService.incrementUsage(appliedCouponId).catch(() => {});
-      }
-
-      this.systemLogsService
-        .create({
-          usuario_id: savedSale.id_usuario,
-          accion: 'ORDER_CREATED',
-          detalles: {
-            codigo_orden: savedSale.codigo_orden,
-            total: savedSale.total,
-            metodo_pago: savedSale.metodo_pago,
-          },
-        })
-        .catch(() => {});
-
-      this.mailService
-        .sendMail({
-          to: process.env.MAIL_USER || config.email_contacto,
-          subject: `Nuevo Pedido ${savedSale.codigo_orden} - JModulares`,
-          message: `<h2>Nuevo Pedido ${savedSale.codigo_orden}</h2><p>Cliente: ${savedSale.cliente_nombre} (${savedSale.cliente_telefono})</p><p>Método: ${savedSale.metodo_pago} | Total: $${savedSale.total.toFixed(2)}</p>`,
-        })
-        .catch(() => {});
+      notifyOrderCreated(
+        {
+          systemLogsService: this.systemLogsService,
+          mailService: this.mailService,
+          adminEmail: config.email_contacto,
+        },
+        savedSale,
+      );
 
       return savedSale;
     } catch (err) {
@@ -193,22 +181,7 @@ export class SalesService {
   }
 
   async findAll(queryDto: QueryDto): Promise<Pagination<Sale>> {
-    const page = queryDto.page || 1;
-    const limit = Math.min(queryDto.limit || 20, 100);
-    const query = this.saleRepository
-      .createQueryBuilder('sale')
-      .leftJoinAndSelect('sale.usuario', 'user')
-      .leftJoinAndSelect('sale.detalles', 'details');
-
-    if (queryDto.search) {
-      query.where(
-        '(sale.codigo_orden ILIKE :search OR sale.cliente_nombre ILIKE :search OR sale.cliente_email ILIKE :search)',
-        { search: `%${queryDto.search}%` },
-      );
-    }
-
-    query.orderBy('sale.id_venta', 'DESC');
-    return paginate<Sale>(query, { page, limit });
+    return paginateSales(this.saleRepository, queryDto);
   }
 
   async findOne(id: number): Promise<Sale | null> {
@@ -283,13 +256,6 @@ export class SalesService {
   }
 
   async getTotalRevenue(): Promise<number> {
-    const { sum } = await this.saleRepository
-      .createQueryBuilder('sale')
-      .select('SUM(sale.total)', 'sum')
-      .where(
-        "sale.estado IN ('PAGADO', 'EN_PREPARACION', 'ENVIADO', 'ENTREGADO')",
-      )
-      .getRawOne();
-    return Number(sum) || 0;
+    return sumConfirmedRevenue(this.saleRepository);
   }
 }

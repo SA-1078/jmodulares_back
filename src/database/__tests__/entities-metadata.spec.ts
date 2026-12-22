@@ -14,10 +14,11 @@ import { ViewHistory } from '../../view-history/entities/view-history.entity';
 import { SystemLog } from '../../system-logs/entities/system-log.entity';
 import { ShippingZone } from '../../shipping/entities/shipping-zone.entity';
 import { Coupon } from '../../coupons/entities/coupon.entity';
+import { PasswordReset } from '../../auth/entities/password-reset.entity';
 import { StoreConfig } from '../../store-config/entities/store-config.entity';
 
 describe('TypeORM PostgreSQL Entity Metadata Validation', () => {
-  it('debería construir y validar metadatos PostgreSQL de todas las 16 entidades sin errores de tipo', async () => {
+  it('debería construir y validar metadatos PostgreSQL de todas las 17 entidades sin errores de tipo', async () => {
     const entities = [
       User,
       Category,
@@ -35,6 +36,7 @@ describe('TypeORM PostgreSQL Entity Metadata Validation', () => {
       ShippingZone,
       Coupon,
       StoreConfig,
+      PasswordReset,
     ];
 
     const dataSource = new DataSource({

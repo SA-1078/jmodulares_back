@@ -7,16 +7,19 @@ import {
   IsOptional,
   IsString,
   Min,
+  MaxLength,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateShippingZoneDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   provincia: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(100)
   ciudad: string;
 
   @IsNumber()
@@ -30,6 +33,7 @@ export class CreateShippingZoneDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   dias_entrega_estimados?: string;
 
   @IsOptional()
@@ -50,10 +54,12 @@ export class CalculateShippingDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   ciudad?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   provincia?: string;
 
   @IsNumber()

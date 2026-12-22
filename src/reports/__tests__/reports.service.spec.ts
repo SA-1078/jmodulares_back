@@ -92,4 +92,28 @@ describe('ReportsService & CSV export', () => {
     expect(csv).toContain('"Ana, Pérez"');
     expect(csv).toContain('JM-2026-0001');
   });
+
+  it('neutraliza fórmulas en el CSV sin alterar teléfonos', () => {
+    const csv = buildSalesCsv([
+      {
+        ...mockSales[0],
+        cliente_nombre: '=HYPERLINK("http://x")',
+        cliente_telefono: '+593991112222',
+      },
+    ] as unknown as Sale[]);
+    expect(csv).toContain(`"'=HYPERLINK`);
+    expect(csv).toContain(',+593991112222,');
+  });
+
+  it('agrupa las ventas por día de Ecuador', async () => {
+    // 21:00 del 30 de noviembre en Ecuador ya es 1 de diciembre en UTC
+    mockQb.getMany.mockResolvedValue([
+      { ...mockSales[0], fecha_venta: new Date('2026-12-01T02:00:00Z') },
+    ]);
+    const res = await service.getSalesAnalytics({ to: '2026-11-30' });
+    expect(res.revenueByPeriod[0].fecha).toBe('2026-11-30');
+    expect(mockQb.andWhere).toHaveBeenCalledWith(expect.any(String), {
+      end: new Date('2026-12-01T04:59:59.999Z'),
+    });
+  });
 });

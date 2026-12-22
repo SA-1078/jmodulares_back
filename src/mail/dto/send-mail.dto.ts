@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
 
 export class SendMailDto {
   @IsEmail()
@@ -11,8 +11,10 @@ export class SendMailDto {
   @IsString()
   @IsNotEmpty()
   message: string;
+}
 
-  @IsOptional()
+/** Uso interno: los adjuntos leen archivos del servidor y nunca deben venir de una petición. */
+export interface MailMessage extends SendMailDto {
   attachments?: Array<{
     filename: string;
     path?: string;

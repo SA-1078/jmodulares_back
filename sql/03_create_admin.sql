@@ -18,7 +18,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 INSERT INTO usuarios (nombre, email, telefono, password_hash, rol)
 VALUES (
   :'admin_nombre',
-  :'admin_email',
+  LOWER(TRIM(:'admin_email')),
   :'admin_telefono',
   crypt(:'admin_password', gen_salt('bf', 10)),
   'admin'
