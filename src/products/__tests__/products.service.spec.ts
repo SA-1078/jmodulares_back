@@ -5,7 +5,7 @@ import { Product } from '../entities/product.entity';
 import { ProductVariant } from '../entities/product-variant.entity';
 import { ProductImage } from '../entities/product-image.entity';
 import { ViewHistoryService } from '../../view-history/view-history.service';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 
 jest.mock('nestjs-typeorm-paginate', () => ({
   paginate: jest.fn(),
@@ -43,7 +43,16 @@ describe('ProductsService', () => {
     addOrderBy: jest.fn().mockReturnThis(),
   };
 
+  const mockManager = {
+    transaction: jest.fn((run) => run(mockManager)),
+    getRepository: jest.fn((entity): any => {
+      if (entity === ProductVariant) return mockVariantRepo;
+      return entity === ProductImage ? mockImageRepo : mockProductRepo;
+    }),
+  };
+
   const mockProductRepo = {
+    manager: mockManager,
     create: jest.fn(),
     save: jest.fn(),
     findOne: jest.fn(),
@@ -81,7 +90,6 @@ describe('ProductsService', () => {
           provide: getRepositoryToken(ProductVariant),
           useValue: mockVariantRepo,
         },
-        { provide: getRepositoryToken(ProductImage), useValue: mockImageRepo },
         { provide: ViewHistoryService, useValue: mockViewHistoryService },
       ],
     }).compile();
@@ -110,11 +118,26 @@ describe('ProductsService', () => {
     expect(mockVariantRepo.save).toHaveBeenCalled();
   });
 
+  it('informa un SKU repetido como conflicto', async () => {
+    mockProductRepo.findOne.mockResolvedValue(null);
+    mockProductRepo.save.mockResolvedValue(mockProduct);
+    mockVariantRepo.save.mockRejectedValueOnce({ code: '23505' });
+    await expect(
+      service.create({
+        nombre: 'X',
+        descripcion: 'X',
+        precio_base: 1,
+        id_categoria: 1,
+      }),
+    ).rejects.toThrow(ConflictException);
+  });
+
   it('debería listar productos con filtros paginados', async () => {
     (paginate as jest.Mock).mockResolvedValue({
-      items: [mockProduct],
+      items: [{ id_producto: 1 }],
       meta: { totalItems: 1 },
     });
+    mockProductRepo.find.mockResolvedValue([mockProduct]);
 
     const res = await service.findAll({
       page: 1,
@@ -124,6 +147,8 @@ describe('ProductsService', () => {
     });
 
     expect(res.items).toHaveLength(1);
+    expect(res.items[0].variantes).toEqual(mockProduct.variantes);
+    expect(mockQb.leftJoinAndSelect).toHaveBeenCalledTimes(1);
     expect(mockQb.andWhere).toHaveBeenCalled();
   });
 

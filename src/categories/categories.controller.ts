@@ -9,9 +9,13 @@ import {
   Query,
   ParseIntPipe,
   UseGuards,
+  Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
+import { hideDeletedFromPublic } from '../auth/auth-user.util';
+import type { OptionalAuthRequest } from '../auth/auth-user.util';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { CategoriesService } from './categories.service';
@@ -33,9 +37,12 @@ export class CategoriesController {
     return new SuccessResponseDto('Category created successfully', category);
   }
 
+  @UseGuards(OptionalJwtAuthGuard)
   @Get()
-  async findAll(@Query() query: QueryDto) {
-    const result = await this.categoriesService.findAll(query);
+  async findAll(@Query() query: QueryDto, @Req() req?: OptionalAuthRequest) {
+    const result = await this.categoriesService.findAll(
+      hideDeletedFromPublic(query, req),
+    );
     return new SuccessResponseDto('Categories retrieved successfully', result);
   }
 

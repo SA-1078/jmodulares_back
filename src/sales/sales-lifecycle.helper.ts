@@ -1,6 +1,8 @@
 import { DataSource, EntityManager } from 'typeorm';
 import { Sale } from './sale.entity';
 import { UpdateSaleDto } from './dto/update-sale.dto';
+import { runInBackground } from '../common/utils/background.util';
+import { releaseCouponUsage } from '../coupons/coupon-usage.helper';
 import { InventoryService } from '../inventory/inventory.service';
 import { SystemLogsService } from '../system-logs/system-logs.service';
 import {
@@ -29,6 +31,23 @@ function makeStockCallbacks(
   };
 }
 
+/** Bloquea el pedido para que dos cambios simultáneos no muevan el stock dos veces. */
+async function findOrderForUpdate(
+  manager: EntityManager,
+  id: number,
+): Promise<Sale | null> {
+  // PostgreSQL no admite FOR UPDATE con LEFT JOIN: se bloquea y luego se carga
+  const locked = await manager.findOne(Sale, {
+    where: { id_venta: id },
+    lock: { mode: 'pessimistic_write' },
+  });
+  if (!locked) return null;
+  return manager.findOne(Sale, {
+    where: { id_venta: id },
+    relations: ['detalles'],
+  });
+}
+
 export async function updateOrderWithStateMachine(
   deps: SaleLifecycleDeps,
   id: number,
@@ -40,10 +59,7 @@ export async function updateOrderWithStateMachine(
   await queryRunner.startTransaction();
 
   try {
-    const sale = await queryRunner.manager.findOne(Sale, {
-      where: { id_venta: id },
-      relations: ['detalles'],
-    });
+    const sale = await findOrderForUpdate(queryRunner.manager, id);
     if (!sale) {
       await queryRunner.rollbackTransaction();
       return null;
@@ -88,6 +104,10 @@ export async function updateOrderWithStateMachine(
       sale.stock_descontado = true;
     }
 
+    if (dto.estado === 'CANCELADO' && previousStatus !== 'CANCELADO') {
+      await releaseCouponUsage(queryRunner.manager, sale.codigo_cupon);
+    }
+
     if (dto.estado !== undefined) sale.estado = dto.estado;
     if (dto.notas_pedido !== undefined) sale.notas_pedido = dto.notas_pedido;
     if (dto.payphone_transaction_id !== undefined) {
@@ -101,8 +121,9 @@ export async function updateOrderWithStateMachine(
     await queryRunner.commitTransaction();
 
     if (dto.estado && dto.estado !== previousStatus) {
-      deps.systemLogsService
-        .create({
+      runInBackground(
+        'Registro de cambio de estado',
+        deps.systemLogsService.create({
           usuario_id: actorUserId ?? null,
           accion: 'ORDER_STATUS_CHANGED',
           detalles: {
@@ -113,8 +134,8 @@ export async function updateOrderWithStateMachine(
             motivo: dto.motivo_cambio?.trim() || null,
             stock_restaurado: stockRestored,
           },
-        })
-        .catch(() => {});
+        }),
+      );
     }
 
     return saved;
@@ -136,10 +157,7 @@ export async function removeOrderSafely(
   await queryRunner.startTransaction();
 
   try {
-    const sale = await queryRunner.manager.findOne(Sale, {
-      where: { id_venta: id },
-      relations: ['detalles'],
-    });
+    const sale = await findOrderForUpdate(queryRunner.manager, id);
     if (!sale) {
       await queryRunner.rollbackTransaction();
       return null;
@@ -161,11 +179,17 @@ export async function removeOrderSafely(
       stockRestored = true;
     }
 
+    // Si ya estaba cancelado, el uso del cupón se devolvió entonces
+    if (sale.estado !== 'CANCELADO') {
+      await releaseCouponUsage(queryRunner.manager, sale.codigo_cupon);
+    }
+
     const removed = await queryRunner.manager.remove(Sale, sale);
     await queryRunner.commitTransaction();
 
-    deps.systemLogsService
-      .create({
+    runInBackground(
+      'Registro de pedido eliminado',
+      deps.systemLogsService.create({
         usuario_id: actorUserId ?? null,
         accion: 'ORDER_DELETED',
         detalles: {
@@ -174,8 +198,8 @@ export async function removeOrderSafely(
           estado: sale.estado,
           stock_restaurado: stockRestored,
         },
-      })
-      .catch(() => {});
+      }),
+    );
 
     return removed;
   } catch (err) {

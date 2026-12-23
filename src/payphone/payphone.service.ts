@@ -4,9 +4,11 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import axios from 'axios';
 import { SalesService } from '../sales/sales.service';
+import { getPrimaryFrontendUrl } from '../common/utils/frontend-url.util';
 import { FacturasService } from '../facturas/facturas.service';
 import { Sale } from '../sales/sale.entity';
 import {
@@ -20,7 +22,7 @@ export class PayphoneService {
   private readonly logger = new Logger(PayphoneService.name);
   private readonly baseUrl =
     process.env.PAYPHONE_BASE_URL || 'https://pay.payphonetodoesposible.com';
-  private readonly token = process.env.PAYPHONE_TOKEN || 'sandbox_demo';
+  private readonly token = process.env.PAYPHONE_TOKEN || '';
   private readonly storeId = process.env.PAYPHONE_STORE_ID || 'demo_store';
 
   constructor(
@@ -28,15 +30,21 @@ export class PayphoneService {
     private readonly facturasService: FacturasService,
   ) {}
 
+  /** El modo demo aprueba pedidos sin cobrar: exige activarlo explícitamente. */
   private isSandboxDemo(): boolean {
-    return !this.token || this.token === 'sandbox_demo';
+    return (
+      this.token === 'sandbox_demo' &&
+      process.env.PAYPHONE_DEMO_ENABLED === 'true'
+    );
   }
 
-  private getPrimaryFrontendUrl(): string {
-    return (process.env.FRONTEND_URL || 'http://localhost:5173')
-      .split(',')[0]
-      .trim()
-      .replace(/\/+$/, '');
+  private assertConfigured(): void {
+    if (this.isSandboxDemo()) return;
+    if (!this.token || this.token === 'sandbox_demo') {
+      throw new ServiceUnavailableException(
+        'Payphone no está configurado en el servidor',
+      );
+    }
   }
 
   private async resolveSale(
@@ -90,9 +98,10 @@ export class PayphoneService {
     codigo_orden?: string,
     requester?: { userId: number; rol: string },
   ) {
+    this.assertConfigured();
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
     assertPayableOrderStatus(sale.estado);
-    const frontendUrl = this.getPrimaryFrontendUrl();
+    const frontendUrl = getPrimaryFrontendUrl();
     const payload = this.toCentsPayload(sale);
 
     return {
@@ -112,9 +121,10 @@ export class PayphoneService {
     codigo_orden?: string,
     requester?: { userId: number; rol: string },
   ) {
+    this.assertConfigured();
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
     assertPayableOrderStatus(sale.estado);
-    const frontendUrl = this.getPrimaryFrontendUrl();
+    const frontendUrl = getPrimaryFrontendUrl();
     const payload = this.toCentsPayload(sale);
 
     if (this.isSandboxDemo()) {
@@ -171,6 +181,7 @@ export class PayphoneService {
   }
 
   async confirmTransaction(id: number, clientTxId: string, demo?: string) {
+    this.assertConfigured();
     const existing = await this.salesService.findByOrderCode(clientTxId);
     if (
       existing &&

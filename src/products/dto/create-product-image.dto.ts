@@ -5,6 +5,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  MaxLength,
 } from 'class-validator';
 
 export class CreateProductImageDto {
@@ -14,6 +15,7 @@ export class CreateProductImageDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(180)
   alt_text?: string;
 
   @IsOptional()

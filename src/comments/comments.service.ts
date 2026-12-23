@@ -1,9 +1,21 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Comment } from './entities/comment.entity';
+import { User } from '../users/user.entity';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
+
+/** Estos listados son públicos: del autor solo se expone su id y nombre. */
+function toPublicAuthor(usuario?: User | null) {
+  return usuario
+    ? { id_usuario: usuario.id_usuario, nombre: usuario.nombre }
+    : null;
+}
 
 @Injectable()
 export class CommentsService {
@@ -12,13 +24,16 @@ export class CommentsService {
     private readonly commentRepository: Repository<Comment>,
   ) {}
 
-  async create(createCommentDto: CreateCommentDto): Promise<Comment> {
+  async create(
+    createCommentDto: CreateCommentDto & { moderado?: boolean },
+  ): Promise<Comment> {
     const comment = this.commentRepository.create(createCommentDto);
     return this.commentRepository.save(comment);
   }
 
-  async findAll(): Promise<any[]> {
+  async findAll(includeHidden = false): Promise<any[]> {
     const comments = await this.commentRepository.find({
+      where: includeHidden ? {} : { moderado: true },
       relations: ['usuario', 'producto'],
       order: { fecha: 'DESC' },
       take: 100,
@@ -26,6 +41,7 @@ export class CommentsService {
 
     return comments.map((c) => ({
       ...c,
+      usuario: toPublicAuthor(c.usuario),
       authorName: c.usuario?.nombre || c.autor_nombre || 'Cliente JModulares',
       nombre_usuario:
         c.usuario?.nombre || c.autor_nombre || 'Cliente JModulares',
@@ -42,6 +58,7 @@ export class CommentsService {
 
     return comments.map((c) => ({
       ...c,
+      usuario: toPublicAuthor(c.usuario),
       authorName: c.usuario?.nombre || c.autor_nombre || 'Cliente JModulares',
     }));
   }
@@ -64,12 +81,24 @@ export class CommentsService {
     };
   }
 
-  async update(id: number, dto: UpdateCommentDto): Promise<Comment> {
+  async update(
+    id: number,
+    dto: UpdateCommentDto,
+    requester: { userId: number; isStaff: boolean },
+  ): Promise<Comment> {
     const comment = await this.commentRepository.findOne({
       where: { id_resena: id },
     });
     if (!comment) {
       throw new NotFoundException(`Comment with ID ${id} not found`);
+    }
+    if (!requester.isStaff) {
+      if (Number(comment.usuario_id) !== requester.userId) {
+        throw new ForbiddenException('Solo puedes editar tus propias reseñas');
+      }
+      if (dto.moderado !== undefined) {
+        throw new ForbiddenException('No tienes permiso para moderar reseñas');
+      }
     }
     Object.assign(comment, dto);
     return this.commentRepository.save(comment);

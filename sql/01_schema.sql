@@ -228,3 +228,13 @@ CREATE TABLE IF NOT EXISTS preguntas_frecuentes (
   fecha_creacion TIMESTAMP NOT NULL DEFAULT NOW(),
   fecha_actualizacion TIMESTAMP NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS codigos_recuperacion (
+  id_usuario INT PRIMARY KEY REFERENCES usuarios(id_usuario) ON DELETE CASCADE,
+  codigo_hash TEXT NOT NULL,
+  expira_en TIMESTAMPTZ NOT NULL,
+  intentos INT NOT NULL DEFAULT 0,
+  enviado_en TIMESTAMPTZ NOT NULL,
+  ventana_inicio TIMESTAMPTZ NOT NULL,
+  envios INT NOT NULL DEFAULT 1
+);

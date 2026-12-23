@@ -10,6 +10,7 @@ import {
   IsString,
   Min,
   ValidateNested,
+  MaxLength,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -29,6 +30,7 @@ export class CreateSaleDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(140)
   cliente_nombre: string;
 
   @IsOptional()
@@ -38,17 +40,21 @@ export class CreateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(30)
   cliente_identificacion?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(160)
   cliente_razon_social?: string;
 
   @IsEmail()
+  @MaxLength(150)
   cliente_email: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(30)
   cliente_telefono: string;
 
   @IsString()
@@ -61,10 +67,12 @@ export class CreateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   provincia?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   ciudad?: string;
 
   @IsOptional()
@@ -77,10 +85,12 @@ export class CreateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   fecha_entrega_preferida?: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(60)
   horario_entrega?: string;
 
   @IsOptional()
@@ -89,6 +99,7 @@ export class CreateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(50)
   codigo_cupon?: string;
 
   @IsString()
@@ -97,6 +108,7 @@ export class CreateSaleDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(35)
   estado?: string;
 
   @IsOptional()

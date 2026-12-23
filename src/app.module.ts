@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import * as os from 'os';
 import * as path from 'path';
+import { InvalidDataFilter } from './database/invalid-data.filter';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { UsersModule } from './users/users.module';
@@ -44,8 +46,8 @@ function buildPostgresConfig() {
   const base = {
     type: 'postgres' as const,
     autoLoadEntities: true,
-    synchronize:
-      process.env.DB_SYNC === 'true' || process.env.NODE_ENV !== 'production',
+    // Solo si se pide explícitamente: altera tablas y puede borrar columnas
+    synchronize: process.env.DB_SYNC === 'true',
     ssl: useSsl ? { rejectUnauthorized: false } : false,
     retryAttempts: isVercel ? 2 : 5,
     retryDelay: isVercel ? 1500 : 3000,
@@ -81,8 +83,9 @@ const staticRoot =
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ServeStaticModule.forRoot({
-      rootPath: staticRoot,
-      serveRoot: '/',
+      // Solo imágenes: nada más de public/ debe quedar accesible
+      rootPath: path.join(staticRoot, 'uploads'),
+      serveRoot: '/uploads',
     }),
     TypeOrmModule.forRootAsync({
       useFactory: () => buildPostgresConfig(),
@@ -113,6 +116,6 @@ const staticRoot =
     FacturasModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_FILTER, useClass: InvalidDataFilter }],
 })
 export class AppModule {}

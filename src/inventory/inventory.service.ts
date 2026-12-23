@@ -8,6 +8,7 @@ import { EntityManager, Repository } from 'typeorm';
 import { paginate, Pagination } from 'nestjs-typeorm-paginate';
 import { ProductVariant } from '../products/entities/product-variant.entity';
 import { UpdateInventoryDto } from './dto/update-inventory.dto';
+import { buildVariantUpdate } from './variant-update.util';
 import { QueryDto } from '../common/dto/query.dto';
 
 @Injectable()
@@ -62,8 +63,14 @@ export class InventoryService {
     dto: UpdateInventoryDto,
   ): Promise<ProductVariant> {
     const variant = await this.findOne(variantId);
-    Object.assign(variant, dto);
-    return this.variantRepository.save(variant);
+    // Solo se escriben los campos enviados: guardar la entidad completa pisaría
+    // el stock vendido desde que se leyó
+    const changes = buildVariantUpdate(dto);
+    if (Object.values(changes).every((value) => value === undefined)) {
+      return variant;
+    }
+    await this.variantRepository.update({ id_variante: variantId }, changes);
+    return this.findOne(variantId);
   }
 
   async reduceStockWithManager(
@@ -71,6 +78,9 @@ export class InventoryService {
     variantId: number,
     quantity: number,
   ): Promise<ProductVariant> {
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      throw new BadRequestException('La cantidad debe ser un entero mayor a 0');
+    }
     const variant = await manager.findOne(ProductVariant, {
       where: { id_variante: variantId },
       lock: { mode: 'pessimistic_write' },

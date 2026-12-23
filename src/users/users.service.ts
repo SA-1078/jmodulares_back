@@ -14,6 +14,10 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { QueryDto } from '../common/dto/query.dto';
 
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 @Injectable()
 export class UsersService {
   private readonly logger = new Logger(UsersService.name);
@@ -25,9 +29,11 @@ export class UsersService {
 
   async create(createUserDto: CreateUserDto): Promise<User> {
     try {
+      // El login busca el correo en minúsculas
+      const email = normalizeEmail(createUserDto.email);
       // Check if email already exists
       const existingUser = await this.userRepository.findOne({
-        where: { email: createUserDto.email },
+        where: { email },
       });
 
       if (existingUser) {
@@ -43,6 +49,7 @@ export class UsersService {
       // Crear instancia de usuario con la data mapeada
       const user = this.userRepository.create({
         ...userData,
+        email,
         password_hash: hashedPassword,
       });
       // Guardar en base de datos
@@ -162,11 +169,35 @@ export class UsersService {
 
   async findByEmail(email: string): Promise<User | null> {
     try {
-      return await this.userRepository.findOne({ where: { email } });
+      return await this.userRepository.findOne({
+        where: { email: normalizeEmail(email) },
+      });
     } catch (err) {
       this.logger.error(`Error finding user by email ${email}`, err.stack);
       throw new InternalServerErrorException('Failed to find user by email');
     }
+  }
+
+  /** Solo para autenticación: incluye password_hash, que se omite por defecto. */
+  async findByEmailWithPassword(email: string): Promise<User | null> {
+    return this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.password_hash')
+      .where('user.email = :email', { email: normalizeEmail(email) })
+      .getOne();
+  }
+
+  /** Solo para autenticación: incluye password_hash, que se omite por defecto. */
+  async findByIdWithPassword(id: number): Promise<User> {
+    const user = await this.userRepository
+      .createQueryBuilder('user')
+      .addSelect('user.password_hash')
+      .where('user.id_usuario = :id', { id })
+      .getOne();
+    if (!user) {
+      throw new NotFoundException(`User with ID ${id} not found`);
+    }
+    return user;
   }
 
   async update(id: number, updateUserDto: UpdateUserDto): Promise<User> {
@@ -188,6 +219,10 @@ export class UsersService {
         delete updateUserDto.password;
       }
 
+      if (updateUserDto.email) {
+        updateUserDto.email = normalizeEmail(updateUserDto.email);
+      }
+
       Object.assign(user, updateUserDto);
       if (shouldRevokeTokens) {
         user.token_version = (user.token_version ?? 0) + 1;
@@ -196,6 +231,11 @@ export class UsersService {
     } catch (err) {
       if (err instanceof NotFoundException) {
         throw err;
+      }
+      if (err.code === '23505') {
+        throw new BadRequestException(
+          'El correo electrónico ya está registrado',
+        );
       }
       this.logger.error(`Error updating user with ID ${id}`, err.stack);
       throw new InternalServerErrorException('Failed to update user');

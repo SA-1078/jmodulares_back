@@ -1,20 +1,25 @@
 import * as nodemailer from 'nodemailer';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { SendMailDto } from './dto/send-mail.dto';
+import { MailMessage } from './dto/send-mail.dto';
 
 @Injectable()
 export class MailService {
-  async sendMail(dto: SendMailDto) {
+  async sendMail(dto: MailMessage) {
+    const port = Number(process.env.MAIL_PORT) || 465;
+    const secure = port === 465;
     const transporter = nodemailer.createTransport({
-      host: 'smtp.gmail.com',
-      port: 465, // SSL DIRECTO
-      secure: true, // Evita STARTTLS en 587
+      host: process.env.MAIL_HOST || 'smtp.gmail.com',
+      port,
+      secure,
+      // Fuera del 465 se exige STARTTLS: nunca se envía la clave sin cifrar
+      requireTLS: !secure,
       auth: {
         user: process.env.MAIL_USER,
         pass: process.env.MAIL_PASS,
       },
       tls: {
-        rejectUnauthorized: false, // Evita certificados dañados de Windows
+        // Solo para equipos locales cuyo antivirus intercepta el correo
+        rejectUnauthorized: process.env.MAIL_ALLOW_INVALID_CERT !== 'true',
         minVersion: 'TLSv1.2',
       },
     });

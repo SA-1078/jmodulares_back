@@ -67,7 +67,8 @@ describe('UsersController', () => {
       expect(mockUsersService.create).toHaveBeenCalledWith(createUserDto);
       expect(result).toBeInstanceOf(SuccessResponseDto);
       expect(result.message).toBe('User created successfully');
-      expect(result.data).toEqual(mockUser);
+      expect(result.data).not.toHaveProperty('password_hash');
+      expect(result.data.email).toBe(mockUser.email);
     });
 
     it('debería lanzar error si el servicio falla', async () => {
@@ -147,7 +148,8 @@ describe('UsersController', () => {
       expect(mockUsersService.findOne).toHaveBeenCalledWith(1);
       expect(result).toBeInstanceOf(SuccessResponseDto);
       expect(result.message).toBe('User retrieved successfully');
-      expect(result.data).toEqual(mockUser);
+      expect(result.data).not.toHaveProperty('password_hash');
+      expect(result.data.email).toBe(mockUser.email);
     });
 
     it('debería lanzar error si el usuario no se encuentra', async () => {
@@ -192,7 +194,8 @@ describe('UsersController', () => {
       expect(mockUsersService.remove).toHaveBeenCalledWith(1);
       expect(result).toBeInstanceOf(SuccessResponseDto);
       expect(result.message).toBe('User deleted successfully');
-      expect(result.data).toEqual(mockUser);
+      expect(result.data).not.toHaveProperty('password_hash');
+      expect(result.data.email).toBe(mockUser.email);
     });
 
     it('debería lanzar error si el usuario no se encuentra', async () => {

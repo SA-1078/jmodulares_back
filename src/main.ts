@@ -8,6 +8,13 @@ function normalizeOrigin(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
 
+/** La documentación no se publica en producción salvo que se pida. */
+function isSwaggerEnabled(): boolean {
+  const setting = process.env.SWAGGER_ENABLED;
+  if (setting) return setting === 'true';
+  return process.env.NODE_ENV !== 'production';
+}
+
 async function createConfiguredApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule);
 
@@ -50,17 +57,19 @@ async function createConfiguredApp(): Promise<INestApplication> {
     credentials: true,
   });
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('JModulares Tienda de Sillas API')
-    .setDescription(
-      'API REST de comercio electrónico para venta de sillas con variantes SKU, Payphone Ecuador, WhatsApp Checkout y SEO.',
-    )
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
+  if (isSwaggerEnabled()) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('JModulares Tienda de Sillas API')
+      .setDescription(
+        'API REST de comercio electrónico para venta de sillas con variantes SKU, Payphone Ecuador, WhatsApp Checkout y SEO.',
+      )
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
 
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('api/docs', app, document);
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('api/docs', app, document);
+  }
   app.enableShutdownHooks();
 
   return app;

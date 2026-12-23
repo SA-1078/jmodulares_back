@@ -19,7 +19,8 @@ export class User {
   @Column({ length: 20 })
   telefono: string;
 
-  @Column('text')
+  // Excluido de todas las consultas; se pide explícitamente solo para autenticar
+  @Column('text', { select: false })
   password_hash: string;
 
   @Column({ length: 20 }) // 'admin', 'empleado', 'cliente'

@@ -1,7 +1,12 @@
+import { toEcuadorIso } from '../common/utils/date.util';
 import { Sale } from '../sales/sale.entity';
 
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  // Excel ejecuta como fórmula lo que empieza así; se exceptúan números y teléfonos
+  if (/^[=+\-@\t\r]/.test(str) && !/^[+-]?[\d .]+$/.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
@@ -34,7 +39,7 @@ export function buildSalesCsv(sales: Sale[]): string {
 
   const rows = sales.map((s) => {
     const fecha = s.fecha_venta
-      ? new Date(s.fecha_venta).toISOString().slice(0, 19).replace('T', ' ')
+      ? toEcuadorIso(s.fecha_venta).slice(0, 19).replace('T', ' ')
       : '';
     const productos = (s.detalles || [])
       .map(

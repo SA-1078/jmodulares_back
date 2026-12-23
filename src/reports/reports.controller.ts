@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { ReportsService } from './reports.service';
+import { toEcuadorIso } from '../common/utils/date.util';
 import { SuccessResponseDto } from '../common/dto/response.dto';
 
 @ApiTags('Reports')
@@ -37,7 +38,7 @@ export class ReportsController {
     @Query('estado') estado?: string,
   ) {
     const csv = await this.reportsService.exportSalesCsv({ from, to, estado });
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = toEcuadorIso(new Date()).slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

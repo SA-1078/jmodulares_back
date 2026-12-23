@@ -1,3 +1,4 @@
+import { randomInt } from 'crypto';
 import { ProductVariant } from '../products/entities/product-variant.entity';
 
 export function resolveUnitPrice(
@@ -21,9 +22,16 @@ export function resolveUnitPrice(
   );
 }
 
+// Sin 0/O ni 1/I/L, para poder dictarlo. Se mantienen 14 caracteres en total
+// porque el código también es la referencia que recibe Payphone.
+const ORDER_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
 export function generateOrderCode(): string {
   const year = new Date().getFullYear();
-  const rand = Math.floor(100000 + Math.random() * 900000);
+  const rand = Array.from(
+    { length: 6 },
+    () => ORDER_CODE_ALPHABET[randomInt(ORDER_CODE_ALPHABET.length)],
+  ).join('');
   return `JM-${year}-${rand}`;
 }
 

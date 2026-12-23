@@ -160,7 +160,7 @@ describe('Sales State Machine & Lifecycle Rules', () => {
       detalles: [{ id_variante: 4, cantidad: 2 }],
     };
 
-    mockManager.findOne.mockResolvedValueOnce({ ...baseSale });
+    mockManager.findOne.mockResolvedValue({ ...baseSale });
     await service.update(
       10,
       {
@@ -185,7 +185,7 @@ describe('Sales State Machine & Lifecycle Rules', () => {
     );
 
     jest.clearAllMocks();
-    mockManager.findOne.mockResolvedValueOnce({ ...baseSale });
+    mockManager.findOne.mockResolvedValue({ ...baseSale });
     await service.update(
       10,
       {
@@ -218,7 +218,7 @@ describe('Sales State Machine & Lifecycle Rules', () => {
       BadRequestException,
     );
 
-    mockManager.findOne.mockResolvedValueOnce({
+    mockManager.findOne.mockResolvedValue({
       id_venta: 20,
       codigo_orden: 'JM-2026-222222',
       estado: 'PENDIENTE_PAGO',

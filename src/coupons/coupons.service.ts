@@ -1,10 +1,12 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
+import { isExpired, parseExpirationDate } from '../common/utils/date.util';
 import { Coupon } from './entities/coupon.entity';
 import { CreateCouponDto, UpdateCouponDto } from './dto/coupon.dto';
 
@@ -24,10 +26,10 @@ export class CouponsService {
       ...dto,
       codigo: dto.codigo.trim().toUpperCase(),
       fecha_expiracion: dto.fecha_expiracion
-        ? new Date(dto.fecha_expiracion)
+        ? parseExpirationDate(dto.fecha_expiracion)
         : null,
     });
-    return this.couponRepository.save(coupon);
+    return this.saveUnique(coupon);
   }
 
   async update(id: number, dto: UpdateCouponDto): Promise<Coupon> {
@@ -41,11 +43,24 @@ export class CouponsService {
       fecha_expiracion:
         dto.fecha_expiracion !== undefined
           ? dto.fecha_expiracion
-            ? new Date(dto.fecha_expiracion)
+            ? parseExpirationDate(dto.fecha_expiracion)
             : null
           : coupon.fecha_expiracion,
     });
-    return this.couponRepository.save(coupon);
+    return this.saveUnique(coupon);
+  }
+
+  private async saveUnique(coupon: Coupon): Promise<Coupon> {
+    try {
+      return await this.couponRepository.save(coupon);
+    } catch (err) {
+      if (err.code === '23505') {
+        throw new ConflictException(
+          `Ya existe un cupón con el código ${coupon.codigo}`,
+        );
+      }
+      throw err;
+    }
   }
 
   async remove(id: number): Promise<void> {
@@ -55,15 +70,17 @@ export class CouponsService {
   async validateAndCompute(
     codigo: string,
     subtotal: number,
+    manager?: EntityManager,
   ): Promise<{ coupon: Coupon; descuento: number }> {
     const normalized = codigo.trim().toUpperCase();
-    const coupon = await this.couponRepository.findOne({
+    const repository = manager?.getRepository(Coupon) ?? this.couponRepository;
+    const coupon = await repository.findOne({
       where: { codigo: normalized, activo: true },
     });
     if (!coupon) {
       throw new BadRequestException('Cupón inválido o inactivo');
     }
-    if (coupon.fecha_expiracion && new Date() > coupon.fecha_expiracion) {
+    if (coupon.fecha_expiracion && isExpired(coupon.fecha_expiracion)) {
       throw new BadRequestException('El cupón ha expirado');
     }
     if (
@@ -84,9 +101,5 @@ export class CouponsService {
         : Number(coupon.valor);
     const descuento = Number(Math.min(rawDiscount, subtotal).toFixed(2));
     return { coupon, descuento };
-  }
-
-  async incrementUsage(id: number): Promise<void> {
-    await this.couponRepository.increment({ id_cupon: id }, 'usos_actuales', 1);
   }
 }

@@ -1,9 +1,34 @@
 import {
+  BadRequestException,
   Injectable,
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
 import axios from 'axios';
+import { Sale } from '../sales/sale.entity';
+
+interface PayPalAmount {
+  currency_code?: string;
+  value?: string;
+}
+
+export interface PayPalOrder {
+  id?: string;
+  status?: string;
+  purchase_units?: Array<{
+    custom_id?: string;
+    amount?: PayPalAmount;
+    payments?: { captures?: Array<{ status?: string; amount?: PayPalAmount }> };
+  }>;
+}
+
+function matchesTotal(amount: PayPalAmount | undefined, sale: Sale): boolean {
+  return (
+    amount?.currency_code === 'USD' &&
+    Math.round(Number(amount.value) * 100) ===
+      Math.round(Number(sale.total) * 100)
+  );
+}
 
 @Injectable()
 export class PayPalService {
@@ -44,6 +69,7 @@ export class PayPalService {
     amount: number,
     returnUrl: string,
     cancelUrl: string,
+    codigoOrden: string,
   ): Promise<{ orderId: string; approvalUrl: string }> {
     const accessToken = await this.getAccessToken();
 
@@ -54,6 +80,8 @@ export class PayPalService {
           intent: 'CAPTURE',
           purchase_units: [
             {
+              // Vincula el pago con el pedido; se verifica antes de capturar
+              custom_id: codigoOrden,
               amount: {
                 currency_code: 'USD',
                 value: amount.toFixed(2),
@@ -89,12 +117,55 @@ export class PayPalService {
     }
   }
 
-  async captureOrder(orderId: string): Promise<any> {
+  async getOrder(orderId: string): Promise<PayPalOrder> {
+    const accessToken = await this.getAccessToken();
+    try {
+      const response = await axios.get<PayPalOrder>(
+        `${this.baseUrl}/v2/checkout/orders/${encodeURIComponent(orderId)}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      return response.data;
+    } catch (error) {
+      this.logger.error(
+        'Error retrieving PayPal order',
+        error.response?.data || error.message,
+      );
+      throw new InternalServerErrorException('Failed to retrieve PayPal order');
+    }
+  }
+
+  /** Evita usar el pago de otro pedido, o de otro monto, para este pedido. */
+  assertOrderMatchesSale(order: PayPalOrder, sale: Sale): void {
+    const units = order.purchase_units ?? [];
+    if (
+      units.length !== 1 ||
+      units[0].custom_id !== sale.codigo_orden ||
+      !matchesTotal(units[0].amount, sale)
+    ) {
+      this.logger.warn(
+        `PayPal order ${order.id} does not match sale ${sale.codigo_orden}`,
+      );
+      throw new BadRequestException(
+        'El pago de PayPal no coincide con el pedido',
+      );
+    }
+  }
+
+  isFullyCaptured(order: PayPalOrder, sale: Sale): boolean {
+    const capture = order.purchase_units?.[0]?.payments?.captures?.[0];
+    return (
+      order.status === 'COMPLETED' &&
+      capture?.status === 'COMPLETED' &&
+      matchesTotal(capture.amount, sale)
+    );
+  }
+
+  async captureOrder(orderId: string): Promise<PayPalOrder> {
     const accessToken = await this.getAccessToken();
 
     try {
       const response = await axios.post(
-        `${this.baseUrl}/v2/checkout/orders/${orderId}/capture`,
+        `${this.baseUrl}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
         {},
         {
           headers: {

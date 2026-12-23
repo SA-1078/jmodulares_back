@@ -1,17 +1,30 @@
 import PDFDocument from 'pdfkit';
-import * as fs from 'fs';
+import { STORE_TIME_ZONE } from '../common/utils/date.util';
 import { Sale } from '../sales/sale.entity';
 import { StoreConfig } from '../store-config/entities/store-config.entity';
 
-export function writeOrderReceiptPdf(
-  filePath: string,
+function drawTableHeader(doc: PDFKit.PDFDocument, top: number): number {
+  doc.rect(50, top, 500, 24).fillAndStroke('#2C1A14', '#2C1A14');
+  doc.fillColor('#FAF5EC').fontSize(9);
+  doc.text('Silla / Variante', 60, top + 7, { width: 230 });
+  doc.text('Cant.', 295, top + 7, { width: 45, align: 'center' });
+  doc.text('P. Unit.', 345, top + 7, { width: 95, align: 'right' });
+  doc.text('Subtotal', 445, top + 7, { width: 95, align: 'right' });
+  return top + 32;
+}
+
+export function buildOrderReceiptPdf(
   sale: Sale,
   config: StoreConfig,
-): Promise<void> {
+): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ margin: 50 });
-    const stream = fs.createWriteStream(filePath);
-    doc.pipe(stream);
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+    // Espacio reservado al pie de cada página
+    const bottom = doc.page.height - 100;
 
     doc
       .fontSize(26)
@@ -39,6 +52,7 @@ export function writeOrderReceiptPdf(
         year: 'numeric',
         month: 'long',
         day: 'numeric',
+        timeZone: STORE_TIME_ZONE,
       })}`,
       { align: 'right' },
     );
@@ -76,22 +90,26 @@ export function writeOrderReceiptPdf(
     doc.text(`Método de Pago: ${sale.metodo_pago}`);
     doc.moveDown();
 
-    const tableTop = doc.y;
-    doc.rect(50, tableTop, 500, 24).fillAndStroke('#2C1A14', '#2C1A14');
-    doc.fillColor('#FAF5EC').fontSize(9);
-    doc.text('Silla / Variante', 60, tableTop + 7, { width: 230 });
-    doc.text('Cant.', 295, tableTop + 7, { width: 45, align: 'center' });
-    doc.text('P. Unit.', 345, tableTop + 7, { width: 95, align: 'right' });
-    doc.text('Subtotal', 445, tableTop + 7, { width: 95, align: 'right' });
-
-    let y = tableTop + 32;
+    if (doc.y + 60 > bottom) doc.addPage();
+    let y = drawTableHeader(doc, doc.y);
     (sale.detalles || []).forEach((detalle, idx) => {
-      if (idx % 2 === 0) {
-        doc.rect(50, y - 4, 500, 22).fillAndStroke('#FAF5EC', '#FAF5EC');
-      }
       const label = detalle.color_seleccionado
         ? `${detalle.nombre_producto} (${detalle.color_seleccionado})`
         : detalle.nombre_producto;
+      doc.fontSize(9);
+      const rowHeight = Math.max(
+        24,
+        doc.heightOfString(label, { width: 230 }) + 10,
+      );
+      if (y + rowHeight > bottom) {
+        doc.addPage();
+        y = drawTableHeader(doc, 50);
+      }
+      if (idx % 2 === 0) {
+        doc
+          .rect(50, y - 4, 500, rowHeight - 2)
+          .fillAndStroke('#FAF5EC', '#FAF5EC');
+      }
 
       doc.fillColor('#231712').fontSize(9);
       doc.text(label, 60, y, { width: 230 });
@@ -107,10 +125,15 @@ export function writeOrderReceiptPdf(
         width: 95,
         align: 'right',
       });
-      y += 24;
+      y += rowHeight;
     });
 
     y += 10;
+    const totalsHeight = 110;
+    if (y + totalsHeight > bottom) {
+      doc.addPage();
+      y = 50;
+    }
     const ivaPct = Number(config.iva_porcentaje ?? 15);
     doc.fontSize(10).fillColor('#231712');
     doc.text('Subtotal:', 350, y, { width: 100, align: 'right' });
@@ -161,7 +184,5 @@ export function writeOrderReceiptPdf(
       );
 
     doc.end();
-    stream.on('finish', resolve);
-    stream.on('error', reject);
   });
 }

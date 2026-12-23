@@ -15,7 +15,6 @@ import { FacturasService } from './facturas.service';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { GenerateFacturaDto } from './dto/generate-factura.dto';
-import * as fs from 'fs';
 
 interface AuthRequest {
   user: { userId?: number; id_usuario?: number; rol?: string };
@@ -60,12 +59,7 @@ export class FacturasController {
       const rol = req.user?.rol || 'cliente';
       await this.facturasService.assertOrderAccess(saleId, userId, rol);
 
-      const fileName = await this.facturasService.generateFactura(saleId);
-      const filePath = this.facturasService.getFacturaPath(fileName);
-
-      if (!fs.existsSync(filePath)) {
-        throw new HttpException('Factura no encontrada', HttpStatus.NOT_FOUND);
-      }
+      const pdf = await this.facturasService.getReceiptPdf(saleId);
 
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader(
@@ -73,8 +67,7 @@ export class FacturasController {
         `attachment; filename=comprobante-${saleId}.pdf`,
       );
 
-      const fileStream = fs.createReadStream(filePath);
-      fileStream.pipe(res);
+      res.send(pdf);
     } catch (error) {
       throw new HttpException(
         error.message || 'Error al descargar la factura',

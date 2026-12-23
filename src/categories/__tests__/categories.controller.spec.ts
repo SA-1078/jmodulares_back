@@ -29,6 +29,20 @@ describe('CategoriesController', () => {
     expect(res.success).toBe(true);
   });
 
+  it('solo el personal puede listar eliminadas', async () => {
+    mockService.findAll.mockResolvedValue({ items: [], meta: {} });
+    const query = { page: 1, limit: 10, withDeleted: 'true' };
+    for (const user of [null, { userId: 1, rol: 'cliente' }]) {
+      await controller.findAll(query, { user });
+      expect(mockService.findAll).toHaveBeenLastCalledWith({
+        ...query,
+        withDeleted: undefined,
+      });
+    }
+    await controller.findAll(query, { user: { userId: 1, rol: 'admin' } });
+    expect(mockService.findAll).toHaveBeenLastCalledWith(query);
+  });
+
   it('debería buscar categoría por slug', async () => {
     mockService.findBySlug.mockResolvedValue({
       id_categoria: 1,

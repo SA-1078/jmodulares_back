@@ -1,3 +1,6 @@
+import { STORE_TIME_ZONE } from '../common/utils/date.util';
+import { escapeHtml } from '../common/utils/html.util';
+
 export function buildAdminLoginAlertHtml(params: {
   nombre: string;
   email: string;
@@ -9,10 +12,10 @@ export function buildAdminLoginAlertHtml(params: {
       <h2 style="color: #2C1A14;">Nuevo Ingreso Administrativo - JModulares</h2>
       <p>Se ha registrado un inicio de sesión con rol de <strong>ADMINISTRADOR</strong>.</p>
       <ul>
-        <li><strong>Usuario:</strong> ${params.nombre} (${params.email})</li>
-        <li><strong>Fecha:</strong> ${new Date().toLocaleString('es-EC')}</li>
-        <li><strong>IP:</strong> ${params.ip}</li>
-        <li><strong>Navegador:</strong> ${params.browser}</li>
+        <li><strong>Usuario:</strong> ${escapeHtml(params.nombre)} (${escapeHtml(params.email)})</li>
+        <li><strong>Fecha:</strong> ${new Date().toLocaleString('es-EC', { timeZone: STORE_TIME_ZONE })}</li>
+        <li><strong>IP:</strong> ${escapeHtml(params.ip)}</li>
+        <li><strong>Navegador:</strong> ${escapeHtml(params.browser)}</li>
       </ul>
       <p style="color: #666; font-size: 12px;">Si no fuiste tú, revisa los logs del sistema inmediatamente.</p>
     </div>
@@ -26,7 +29,7 @@ export function buildPasswordResetHtml(nombre: string, code: string): string {
         <h1 style="color: #FAF5EC; margin: 0; font-size: 24px;">Recuperación de Contraseña</h1>
       </div>
       <div style="background: #FAF5EC; padding: 32px; border-radius: 0 0 12px 12px;">
-        <p style="font-size: 16px; color: #231712;">Hola <strong>${nombre}</strong>,</p>
+        <p style="font-size: 16px; color: #231712;">Hola <strong>${escapeHtml(nombre)}</strong>,</p>
         <p style="font-size: 15px; color: #231712;">Usa el siguiente código para restablecer tu contraseña:</p>
         <div style="background: #FFFFFF; border: 2px dashed #D96B43; padding: 20px; text-align: center; border-radius: 10px; margin: 24px 0;">
           <p style="font-size: 13px; color: #6D5C54; margin: 0 0 8px 0;">Tu código de verificación:</p>

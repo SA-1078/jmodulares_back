@@ -61,6 +61,18 @@ describe('CrmService', () => {
     expect(mockMailService.sendMail).toHaveBeenCalled();
   });
 
+  it('escapa el HTML que envía el cliente', async () => {
+    mockRepo.save.mockResolvedValue({
+      ...mockLead,
+      nombre: '<img src=x>',
+      mensaje: '<script>',
+    });
+    await service.create(mockLead as any);
+    for (const [mail] of mockMailService.sendMail.mock.calls) {
+      expect(mail.message).not.toMatch(/<img|<script/);
+    }
+  });
+
   it('deberia retornar leads paginados', async () => {
     const paginated = { items: [mockLead], meta: { totalItems: 1 } };
     (paginate as jest.Mock).mockResolvedValue(paginated);

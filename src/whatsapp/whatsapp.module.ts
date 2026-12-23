@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { getJwtSecret } from '../auth/jwt-secret.util';
 import { WhatsappService } from './whatsapp.service';
 import { WhatsappController } from './whatsapp.controller';
 import { SalesModule } from '../sales/sales.module';
@@ -13,7 +14,7 @@ import { StoreConfigModule } from '../store-config/store-config.module';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
-        secret: configService.get<string>('JWT_SECRET') || 'secretKey',
+        secret: getJwtSecret(configService),
       }),
       inject: [ConfigService],
     }),

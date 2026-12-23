@@ -32,9 +32,9 @@ INSERT INTO categorias (nombre, slug, descripcion, color_fondo, color_texto, ima
 VALUES
   ('Ergonómicas', 'ergonomicas', 'Soporte lumbar activo para jornadas largas de trabajo.', '#E86F42', '#2C1A14', 'https://images.unsplash.com/photo-1580480055273-228ff5388ef8?auto=format&fit=crop&w=600&q=80', 1),
   ('Ejecutivas', 'ejecutivas', 'Presencia gerencial, acabados en cuero y máxima comodidad.', '#233D7B', '#FAF5EC', 'https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?auto=format&fit=crop&w=600&q=80', 2),
-  ('Oficina', 'oficina', 'Funcionales, ligeras y listas para equipar tu equipo.', '#5E83BA', '#231712', 'https://images.unsplash.com/photo-1589384267710-7a170981ca78?auto=format&fit=crop&w=600&q=80', 3),
+  ('Oficina', 'oficina', 'Funcionales, ligeras y listas para equipar tu equipo.', '#5E83BA', '#231712', 'https://images.unsplash.com/photo-1688578735352-9a6f2ac3b70a?auto=format&fit=crop&w=600&q=80', 3),
   ('Comedor', 'comedor', 'Diseño moderno en madera y tela para el hogar.', '#6B8E4E', '#231712', 'https://images.unsplash.com/photo-1503602642458-232111445657?auto=format&fit=crop&w=600&q=80', 4),
-  ('Gamer', 'gamer', 'Reclinación 180°, cojines cervicales y postura pro.', '#EBB63B', '#231712', 'https://images.unsplash.com/photo-1598550476439-6847785fcea6?auto=format&fit=crop&w=600&q=80', 5),
+  ('Gamer', 'gamer', 'Reclinación 180°, cojines cervicales y postura pro.', '#EBB63B', '#231712', 'https://images.unsplash.com/photo-1770194993269-2521ad916c23?auto=format&fit=crop&w=600&q=80', 5),
   ('Visita y Salas', 'visita-y-salas', 'Elegancia y confort para recepciones y salas de juntas.', '#C6BFE0', '#231712', 'https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=600&q=80', 6)
 ON CONFLICT (slug) DO NOTHING;
 
@@ -76,7 +76,7 @@ VALUES
     '{"alto_cm":98,"ancho_cm":60,"profundo_cm":58,"altura_asiento_min_cm":43,"altura_asiento_max_cm":52}'::jsonb,
     '{"soporte_lumbar":true,"reposabrazos":"Abatibles 90°","reclinacion":"115° basculante","piston":"Gas Clase 3","base":"Nylon reforzado alta resistencia"}'::jsonb,
     TRUE, '-17%',
-    'https://images.unsplash.com/photo-1589384267710-7a170981ca78?auto=format&fit=crop&w=900&q=80',
+    'https://images.unsplash.com/photo-1688578735352-9a6f2ac3b70a?auto=format&fit=crop&w=900&q=80',
     'Silla Operativa Nórdica Studio | JModulares Ecuador',
     'Silla operativa compacta y fresca ideal para home office y oficinas modernas.',
     (SELECT id_categoria FROM categorias WHERE slug = 'oficina')
@@ -88,7 +88,7 @@ VALUES
     '{"alto_cm":132,"ancho_cm":68,"profundo_cm":65,"altura_asiento_min_cm":45,"altura_asiento_max_cm":55}'::jsonb,
     '{"soporte_lumbar":true,"reposabrazos":"Ajustables 2D","reclinacion":"Hasta 180°","piston":"Gas Clase 4","base":"Metálica reforzada con ruedas PU"}'::jsonb,
     TRUE, 'FAVORITO',
-    'https://images.unsplash.com/photo-1598550476439-6847785fcea6?auto=format&fit=crop&w=900&q=80',
+    'https://images.unsplash.com/photo-1770194993269-2521ad916c23?auto=format&fit=crop&w=900&q=80',
     'Silla Gamer Apex Racing 180° | JModulares Ecuador',
     'Silla gamer ergonómica reclinable 180° con cojines viscoelásticos.',
     (SELECT id_categoria FROM categorias WHERE slug = 'gamer')
@@ -126,10 +126,10 @@ VALUES
   ((SELECT id_producto FROM productos WHERE slug = 'silla-ergonomica-aura-mesh-pro'), 'JM-AURA-GRI', 'Gris Grafito', '#6B7280', 'Malla gris + estructura blanca', 209.00, 9, 'https://images.unsplash.com/photo-1580480055273-228ff5388ef8?auto=format&fit=crop&w=900&q=80'),
   ((SELECT id_producto FROM productos WHERE slug = 'silla-ejecutiva-presidente-cuero'), 'JM-PRES-NEG', 'Negro Clásico', '#111827', 'Cuero PU Negro', NULL, 12, 'https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?auto=format&fit=crop&w=900&q=80'),
   ((SELECT id_producto FROM productos WHERE slug = 'silla-ejecutiva-presidente-cuero'), 'JM-PRES-CAM', 'Camel Café', '#92400E', 'Cuero PU Cognac', 289.00, 6, 'https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?auto=format&fit=crop&w=900&q=80'),
-  ((SELECT id_producto FROM productos WHERE slug = 'silla-operativa-nordica-studio'), 'JM-NORD-BLA', 'Blanco Ártico', '#E5E7EB', 'Estructura blanca + tela gris', NULL, 25, 'https://images.unsplash.com/photo-1589384267710-7a170981ca78?auto=format&fit=crop&w=900&q=80'),
-  ((SELECT id_producto FROM productos WHERE slug = 'silla-operativa-nordica-studio'), 'JM-NORD-AZU', 'Azul Marino', '#1E3A8A', 'Estructura negra + asiento azul', NULL, 14, 'https://images.unsplash.com/photo-1589384267710-7a170981ca78?auto=format&fit=crop&w=900&q=80'),
-  ((SELECT id_producto FROM productos WHERE slug = 'silla-gamer-apex-racing'), 'JM-APEX-NEG-ROJ', 'Negro / Terracota', '#D96B43', 'Cuero PU bicolor', NULL, 10, 'https://images.unsplash.com/photo-1598550476439-6847785fcea6?auto=format&fit=crop&w=900&q=80'),
-  ((SELECT id_producto FROM productos WHERE slug = 'silla-gamer-apex-racing'), 'JM-APEX-NEG', 'Negro Stealth', '#18181B', 'Cuero PU mate', NULL, 8, 'https://images.unsplash.com/photo-1598550476439-6847785fcea6?auto=format&fit=crop&w=900&q=80'),
+  ((SELECT id_producto FROM productos WHERE slug = 'silla-operativa-nordica-studio'), 'JM-NORD-BLA', 'Blanco Ártico', '#E5E7EB', 'Estructura blanca + tela gris', NULL, 25, 'https://images.unsplash.com/photo-1688578735352-9a6f2ac3b70a?auto=format&fit=crop&w=900&q=80'),
+  ((SELECT id_producto FROM productos WHERE slug = 'silla-operativa-nordica-studio'), 'JM-NORD-AZU', 'Azul Marino', '#1E3A8A', 'Estructura negra + asiento azul', NULL, 14, 'https://images.unsplash.com/photo-1688578735352-9a6f2ac3b70a?auto=format&fit=crop&w=900&q=80'),
+  ((SELECT id_producto FROM productos WHERE slug = 'silla-gamer-apex-racing'), 'JM-APEX-NEG-ROJ', 'Negro / Terracota', '#D96B43', 'Cuero PU bicolor', NULL, 10, 'https://images.unsplash.com/photo-1770194993269-2521ad916c23?auto=format&fit=crop&w=900&q=80'),
+  ((SELECT id_producto FROM productos WHERE slug = 'silla-gamer-apex-racing'), 'JM-APEX-NEG', 'Negro Stealth', '#18181B', 'Cuero PU mate', NULL, 8, 'https://images.unsplash.com/photo-1770194993269-2521ad916c23?auto=format&fit=crop&w=900&q=80'),
   ((SELECT id_producto FROM productos WHERE slug = 'silla-comedor-roble-boucle'), 'JM-ROBL-CRE', 'Crema Arena', '#E7DEC8', 'Bouclé crema + roble natural', NULL, 30, 'https://images.unsplash.com/photo-1503602642458-232111445657?auto=format&fit=crop&w=900&q=80'),
   ((SELECT id_producto FROM productos WHERE slug = 'silla-comedor-roble-boucle'), 'JM-ROBL-OLI', 'Verde Oliva', '#6B8E4E', 'Tela lino oliva + roble', NULL, 16, 'https://images.unsplash.com/photo-1503602642458-232111445657?auto=format&fit=crop&w=900&q=80'),
   ((SELECT id_producto FROM productos WHERE slug = 'silla-visita-trineo-cromada'), 'JM-TRIN-NEG', 'Negro', '#1F2937', 'Malla negra + trineo cromado', NULL, 40, 'https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?auto=format&fit=crop&w=900&q=80')

@@ -8,7 +8,11 @@ import {
   Param,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { FaqService } from './faq.service';
 import { CreateFaqDto } from './dto/create-faq.dto';
 import { UpdateFaqDto } from './dto/update-faq.dto';
@@ -25,6 +29,8 @@ export class FaqController {
   }
 
   // Admin endpoint: Get all FAQs with pagination
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'empleado')
   @Get('admin')
   async findAllAdmin(
     @Query('page') page: string = '1',
@@ -41,16 +47,20 @@ export class FaqController {
 
   @Get(':id')
   async findOne(@Param('id', ParseIntPipe) id: number) {
-    const data = await this.faqService.findOne(id);
+    const data = await this.faqService.findOnePublic(id);
     return { success: true, data };
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'empleado')
   @Post()
   async create(@Body() createFaqDto: CreateFaqDto) {
     const data = await this.faqService.create(createFaqDto);
     return { success: true, data, message: 'FAQ creada exitosamente' };
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'empleado')
   @Put(':id')
   async update(
     @Param('id', ParseIntPipe) id: number,
@@ -60,6 +70,8 @@ export class FaqController {
     return { success: true, data, message: 'FAQ actualizada exitosamente' };
   }
 
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @Delete(':id')
   async remove(@Param('id', ParseIntPipe) id: number) {
     await this.faqService.remove(id);

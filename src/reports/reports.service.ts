@@ -6,6 +6,11 @@ import { InventoryService } from '../inventory/inventory.service';
 import { UsersService } from '../users/users.service';
 import { Sale } from '../sales/sale.entity';
 import { SaleDetail } from '../sales/sale-detail.entity';
+import {
+  ecuadorDayEnd,
+  ecuadorDayStart,
+  toEcuadorIso,
+} from '../common/utils/date.util';
 import { buildSalesCsv } from './reports-export.helper';
 
 const CONFIRMED_STATUSES = ['PAGADO', 'EN_PREPARACION', 'ENVIADO', 'ENTREGADO'];
@@ -29,8 +34,8 @@ export class ReportsService {
   ) {}
 
   private parseRange(from?: string, to?: string) {
-    const start = from ? new Date(`${from}T00:00:00.000Z`) : null;
-    const end = to ? new Date(`${to}T23:59:59.999Z`) : null;
+    const start = from ? ecuadorDayStart(from) : null;
+    const end = to ? ecuadorDayEnd(to) : null;
     return {
       start: start && !Number.isNaN(start.getTime()) ? start : null,
       end: end && !Number.isNaN(end.getTime()) ? end : null,
@@ -113,7 +118,7 @@ export class ReportsService {
     }
 
     for (const s of confirmed) {
-      const dayKey = new Date(s.fecha_venta).toISOString().slice(0, 10);
+      const dayKey = toEcuadorIso(s.fecha_venta).slice(0, 10);
       const dayPrev = periodMap.get(dayKey) || { ingresos: 0, pedidos: 0 };
       dayPrev.ingresos = Number(
         (dayPrev.ingresos + Number(s.total)).toFixed(2),
