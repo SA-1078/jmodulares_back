@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { paginate, Pagination } from 'nestjs-typeorm-paginate';
 import { User } from './user.entity';
+import { removeUserWithData } from './user-removal.helper';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { QueryDto } from '../common/dto/query.dto';
@@ -282,7 +283,9 @@ export class UsersService {
   async remove(id: number): Promise<User> {
     try {
       const user = await this.findOne(id);
-      return await this.userRepository.remove(user);
+      return await this.userRepository.manager.transaction((manager) =>
+        removeUserWithData(manager, user),
+      );
     } catch (err) {
       if (err instanceof NotFoundException) {
         throw err;

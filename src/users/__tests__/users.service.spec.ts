@@ -10,8 +10,10 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { removeUserWithData } from '../user-removal.helper';
 
 jest.mock('bcrypt');
+jest.mock('../user-removal.helper');
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -32,7 +34,11 @@ describe('UsersService', () => {
     save: jest.fn(),
     find: jest.fn(),
     findOne: jest.fn(),
-    remove: jest.fn(),
+    manager: {
+      transaction: jest.fn((work: (manager: unknown) => unknown) =>
+        work('transacción'),
+      ),
+    },
     createQueryBuilder: jest.fn(),
   };
 
@@ -211,11 +217,11 @@ describe('UsersService', () => {
   describe('remove', () => {
     it('debería eliminar un usuario correctamente', async () => {
       mockRepository.findOne.mockResolvedValue(mockUser);
-      mockRepository.remove.mockResolvedValue(mockUser);
+      jest.mocked(removeUserWithData).mockResolvedValue(mockUser);
 
       const result = await service.remove(1);
 
-      expect(mockRepository.remove).toHaveBeenCalledWith(mockUser);
+      expect(removeUserWithData).toHaveBeenCalledWith('transacción', mockUser);
       expect(result).toEqual(mockUser);
     });
 

@@ -5,7 +5,7 @@ Guía para publicar el backend de JModulares en Vercel con PostgreSQL en Supabas
 ## Lo que no puede faltar
 
 - [ ] Hay una copia de seguridad reciente de la base de datos.
-- [ ] Las migraciones `04` a `08` están aplicadas (sección 2). Vercel no las ejecuta.
+- [ ] Las migraciones `04` a `09` están aplicadas (sección 2). Vercel no las ejecuta.
 - [ ] `JWT_SECRET` y `ADMIN_SECRET_CODE` tienen valores propios, no los de `.env.example`.
 - [ ] `DB_SYNC=false`, `PAYPHONE_DEMO_ENABLED=false` y `ALLOW_VERCEL_PREVIEWS=false` en producción.
 - [ ] `PAYPAL_BASE_URL` apunta a producción. Si falta, se usa el entorno de pruebas y no se cobra.
@@ -69,6 +69,7 @@ También puedes pegar los archivos en el SQL Editor de Supabase, en orden:
 | `06_password_reset_codes.sql` | Códigos de recuperación de contraseña | Falla la recuperación |
 | `07_normalize_user_emails.sql` | Correos en minúsculas | No entran las cuentas guardadas con mayúsculas |
 | `08_fix_sample_photos.sql` | Fotos de ejemplo de las sillas de oficina y gamer | Siguen apareciendo un portátil y un escritorio |
+| `09_clean_deleted_users_data.sql` | Limpia carritos, historial y accesos de usuarios ya eliminados | Quedan datos personales de cuentas borradas |
 
 La migración 07 no modifica cuentas cuyo correo solo se distingue por las mayúsculas. Para encontrarlas:
 
