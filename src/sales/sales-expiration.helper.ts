@@ -8,9 +8,38 @@ const BATCH_SIZE = 50;
 
 export const EXPIRATION_CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
+const HOUR_MS = 60 * 60 * 1000;
+
 function readHours(name: string, fallback: number): number {
   const hours = Number(process.env[name] || fallback);
   return Number.isFinite(hours) && hours >= 0 ? Math.floor(hours) : fallback;
+}
+
+/** Plazos de pago en horas; 0 significa que el pedido no vence. */
+function getPaymentHours() {
+  return {
+    // 48 h por defecto: más que las 24 h de vigencia de un enlace de Payphone
+    onlineHours: readHours('PENDING_ORDER_TTL_HOURS', 48),
+    // Transferencia y efectivo: margen para que el personal registre el pago
+    manualHours: readHours('PENDING_MANUAL_ORDER_TTL_HOURS', 72),
+  };
+}
+
+/** Añade hasta cuándo se reserva el stock, o null si el pedido no vence. */
+export function withPaymentDeadline(
+  sale: Sale,
+): Sale & { vence_en: Date | null } {
+  const { onlineHours, manualHours } = getPaymentHours();
+  const hours = ONLINE_PAYMENT_METHODS.includes(sale.metodo_pago)
+    ? onlineHours
+    : manualHours;
+  const canExpire =
+    sale.estado === 'PENDIENTE_PAGO' && sale.stock_descontado && hours > 0;
+  const vence_en =
+    canExpire && sale.fecha_actualizacion
+      ? new Date(new Date(sale.fecha_actualizacion).getTime() + hours * HOUR_MS)
+      : null;
+  return { ...sale, vence_en };
 }
 
 /**
@@ -20,10 +49,7 @@ function readHours(name: string, fallback: number): number {
 async function findExpiredOrderIds(
   saleRepository: Repository<Sale>,
 ): Promise<number[]> {
-  // 48 h por defecto: más que las 24 h de vigencia de un enlace de Payphone
-  const onlineHours = readHours('PENDING_ORDER_TTL_HOURS', 48);
-  // Transferencia y efectivo: el cliente pudo pagar sin que se haya registrado
-  const manualHours = readHours('PENDING_MANUAL_ORDER_TTL_HOURS', 0);
+  const { onlineHours, manualHours } = getPaymentHours();
 
   const rows = await saleRepository
     .createQueryBuilder('sale')

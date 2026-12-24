@@ -1,7 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { CommentsService } from '../comments.service';
+import { SaleDetail } from '../../sales/sale-detail.entity';
 import { Comment } from '../entities/comment.entity';
 
 describe('CommentsService', () => {
@@ -11,28 +12,46 @@ describe('CommentsService', () => {
     save: jest.fn((d) => Promise.resolve(d)),
     find: jest.fn(),
     findOne: jest.fn(),
+    existsBy: jest.fn(),
     delete: jest.fn(),
     createQueryBuilder: jest.fn(),
   };
+
+  const mockSaleDetailRepo = { existsBy: jest.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CommentsService,
         { provide: getRepositoryToken(Comment), useValue: mockRepo },
+        {
+          provide: getRepositoryToken(SaleDetail),
+          useValue: mockSaleDetailRepo,
+        },
       ],
     }).compile();
     service = module.get<CommentsService>(CommentsService);
     jest.clearAllMocks();
   });
 
-  it('debería crear una reseña de silla', async () => {
-    const res = await service.create({
-      id_producto: 1,
-      calificacion: 5,
-      comentario: 'Excelente soporte lumbar',
+  it('publica la reseña de quien compró y deja pendiente la del resto', async () => {
+    const dto = { id_producto: 1, calificacion: 5, comentario: 'Excelente' };
+    mockRepo.existsBy.mockResolvedValue(false);
+    mockSaleDetailRepo.existsBy.mockResolvedValueOnce(true);
+    expect(await service.create(dto, 4)).toMatchObject({
+      usuario_id: 4,
+      moderado: true,
     });
-    expect(res.calificacion).toBe(5);
+    mockSaleDetailRepo.existsBy.mockResolvedValueOnce(false);
+    expect((await service.create(dto, 5)).moderado).toBe(false);
+  });
+
+  it('rechaza una segunda reseña de la misma silla', async () => {
+    mockRepo.existsBy.mockResolvedValue(true);
+    await expect(
+      service.create({ id_producto: 1, calificacion: 5, comentario: 'x' }, 4),
+    ).rejects.toThrow(ConflictException);
+    expect(mockRepo.save).not.toHaveBeenCalled();
   });
 
   it('no debería exponer datos privados del autor', async () => {

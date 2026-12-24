@@ -86,17 +86,18 @@ Ejecuta `sql/01_schema.sql`, opcionalmente `sql/02_initial_data.sql` (catálogo 
 
 ### Pedidos antiguos sin pagar
 
-Los pedidos de Payphone y PayPal con más de 48 horas en `PENDIENTE_PAGO` se cancelan y devuelven su stock cuando alguien crea el siguiente pedido. Para revisarlos antes:
+Los pedidos en `PENDIENTE_PAGO` se cancelan y devuelven su stock con la siguiente visita al catálogo: Payphone y PayPal a las 48 horas; **transferencia y efectivo a las 72**. Un pedido cancelado no se puede reactivar, así que antes de desplegar marca como `PAGADO` las transferencias que ya recibiste. Para ver los que vencerían:
 
 ```sql
 SELECT id_venta, codigo_orden, metodo_pago, total, fecha_actualizacion
 FROM ventas
 WHERE estado = 'PENDIENTE_PAGO' AND stock_descontado
-  AND metodo_pago IN ('PAYPHONE', 'PAYPAL')
-  AND fecha_actualizacion < LOCALTIMESTAMP - INTERVAL '48 hours';
+  AND fecha_actualizacion < LOCALTIMESTAMP - CASE
+    WHEN metodo_pago IN ('PAYPHONE', 'PAYPAL') THEN INTERVAL '48 hours'
+    ELSE INTERVAL '72 hours' END;
 ```
 
-Para que no venzan, define `PENDING_ORDER_TTL_HOURS=0`.
+Para que no venzan, define `PENDING_ORDER_TTL_HOURS=0` y `PENDING_MANUAL_ORDER_TTL_HOURS=0`.
 
 ## 3. Proyecto y variables en Vercel
 
@@ -149,7 +150,7 @@ Cambiar `JWT_SECRET` cierra todas las sesiones abiertas.
 | --- | --- | --- |
 | `JWT_EXPIRES_IN` | `24h` | Duración de la sesión |
 | `PENDING_ORDER_TTL_HOURS` | `48` | Plazo de pago de Payphone y PayPal. Mantener por encima de 24, la vigencia del enlace de Payphone |
-| `PENDING_MANUAL_ORDER_TTL_HOURS` | `0` (no vencen) | Plazo de transferencia y efectivo |
+| `PENDING_MANUAL_ORDER_TTL_HOURS` | `72` | Plazo de transferencia y efectivo; `0` para que no venzan |
 | `SWAGGER_ENABLED` | vacío | `true` publica `/api/docs` aunque sea producción |
 
 No definas `MAIL_ALLOW_INVALID_CERT` en Vercel: es solo para equipos locales.

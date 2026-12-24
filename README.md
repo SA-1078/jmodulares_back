@@ -91,7 +91,7 @@ Cada push a `main` ejecuta ESLint, compilación y tests; solo si pasan, se conec
 
 ## Pedidos sin pagar
 
-Los pedidos Payphone/PayPal en `PENDIENTE_PAGO` se cancelan y devuelven su stock tras `PENDING_ORDER_TTL_HOURS` (48 por defecto). Transferencia y efectivo no vencen salvo que se defina `PENDING_MANUAL_ORDER_TTL_HOURS`. En un VPS se revisa cada 5 minutos; en Vercel, solo al crear un pedido.
+Los pedidos en `PENDIENTE_PAGO` que no se pagan se cancelan y devuelven su stock: Payphone/PayPal tras `PENDING_ORDER_TTL_HOURS` (48 por defecto), y transferencia y efectivo tras `PENDING_MANUAL_ORDER_TTL_HOURS` (72 por defecto). Con `0` no vencen. En un VPS se revisa cada 5 minutos; en Vercel, con las visitas al catálogo y al crear pedidos.
 
 ## Regla de Calidad del Proyecto
 

@@ -1,11 +1,14 @@
 import {
+  ConflictException,
   Injectable,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Comment } from './entities/comment.entity';
+import { SaleDetail } from '../sales/sale-detail.entity';
+import { PAID_FLOW_STATUSES } from '../sales/sales-state-machine.helper';
 import { User } from '../users/user.entity';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { UpdateCommentDto } from './dto/update-comment.dto';
@@ -22,12 +25,32 @@ export class CommentsService {
   constructor(
     @InjectRepository(Comment)
     private readonly commentRepository: Repository<Comment>,
+    @InjectRepository(SaleDetail)
+    private readonly saleDetailRepository: Repository<SaleDetail>,
   ) {}
 
-  async create(
-    createCommentDto: CreateCommentDto & { moderado?: boolean },
-  ): Promise<Comment> {
-    const comment = this.commentRepository.create(createCommentDto);
+  /**
+   * Una reseña por persona y silla. Se publica al momento si la compró; si no,
+   * queda pendiente de que el personal la apruebe.
+   */
+  async create(dto: CreateCommentDto, userId: number): Promise<Comment> {
+    const { id_producto, calificacion, comentario } = dto;
+    if (
+      await this.commentRepository.existsBy({ id_producto, usuario_id: userId })
+    ) {
+      throw new ConflictException('Ya enviaste una reseña de esta silla');
+    }
+    const comprada = await this.saleDetailRepository.existsBy({
+      id_producto,
+      venta: { id_usuario: userId, estado: In([...PAID_FLOW_STATUSES]) },
+    });
+    const comment = this.commentRepository.create({
+      id_producto,
+      calificacion,
+      comentario,
+      usuario_id: userId,
+      moderado: comprada,
+    });
     return this.commentRepository.save(comment);
   }
 

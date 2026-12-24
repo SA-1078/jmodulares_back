@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { UsersController } from '../users.controller';
 import { UsersService } from '../users.service';
 import { CreateUserDto } from '../dto/create-user.dto';
@@ -183,6 +184,21 @@ describe('UsersController', () => {
 
       await expect(controller.update(999, {})).rejects.toThrow();
     });
+  });
+
+  it('un administrador no puede quitarse el rol ni eliminarse', async () => {
+    const req = { user: { userId: 1, rol: 'admin' } };
+    mockUsersService.update.mockResolvedValue(mockUser);
+    await expect(controller.update(1, { rol: 'cliente' }, req)).rejects.toThrow(
+      BadRequestException,
+    );
+    await expect(controller.remove(1, req)).rejects.toThrow(
+      BadRequestException,
+    );
+    await controller.update(1, { nombre: 'Ana', rol: 'admin' }, req);
+    await controller.update(2, { rol: 'cliente' }, req);
+    expect(mockUsersService.update).toHaveBeenCalledTimes(2);
+    expect(mockUsersService.remove).not.toHaveBeenCalled();
   });
 
   describe('remove', () => {

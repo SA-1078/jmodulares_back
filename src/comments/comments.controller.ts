@@ -27,16 +27,11 @@ import { SuccessResponseDto } from '../common/dto/response.dto';
 export class CommentsController {
   constructor(private readonly commentsService: CommentsService) {}
 
-  @UseGuards(OptionalJwtAuthGuard)
+  @UseGuards(JwtAuthGuard)
   @Post()
-  async create(@Body() dto: CreateCommentDto, @Req() req: OptionalAuthRequest) {
-    // El autor sale del token, nunca de la petición. Sin sesión queda pendiente
-    // de aprobación.
-    const comment = await this.commentsService.create({
-      ...dto,
-      usuario_id: req.user ? getAuthUserId({ user: req.user }) : undefined,
-      moderado: Boolean(req.user),
-    });
+  async create(@Body() dto: CreateCommentDto, @Req() req: AuthRequest) {
+    // El autor sale del token, nunca de la petición
+    const comment = await this.commentsService.create(dto, getAuthUserId(req));
     return new SuccessResponseDto('Comment added successfully', comment);
   }
 

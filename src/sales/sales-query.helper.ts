@@ -1,12 +1,13 @@
 import { Repository } from 'typeorm';
 import { createPaginationObject, Pagination } from 'nestjs-typeorm-paginate';
 import { Sale } from './sale.entity';
-import { QueryDto } from '../common/dto/query.dto';
+import { QuerySalesDto } from './dto/query-sales.dto';
+import { ecuadorDayEnd, ecuadorDayStart } from '../common/utils/date.util';
 
 /** Pagina por pedidos: con los detalles unidos, LIMIT contaría sus líneas. */
 export async function paginateSales(
   repository: Repository<Sale>,
-  queryDto: QueryDto,
+  queryDto: QuerySalesDto,
 ): Promise<Pagination<Sale>> {
   const page = queryDto.page || 1;
   const limit = Math.min(queryDto.limit || 20, 100);
@@ -16,10 +17,24 @@ export async function paginateSales(
     .leftJoinAndSelect('sale.detalles', 'details');
 
   if (queryDto.search) {
-    query.where(
+    query.andWhere(
       '(sale.codigo_orden ILIKE :search OR sale.cliente_nombre ILIKE :search OR sale.cliente_email ILIKE :search)',
       { search: `%${queryDto.search}%` },
     );
+  }
+
+  if (queryDto.estado) {
+    query.andWhere('sale.estado = :estado', { estado: queryDto.estado });
+  }
+  if (queryDto.from) {
+    query.andWhere('sale.fecha_venta >= :start', {
+      start: ecuadorDayStart(queryDto.from),
+    });
+  }
+  if (queryDto.to) {
+    query.andWhere('sale.fecha_venta <= :end', {
+      end: ecuadorDayEnd(queryDto.to),
+    });
   }
 
   const [items, totalItems] = await query

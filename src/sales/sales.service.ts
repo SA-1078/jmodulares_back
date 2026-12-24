@@ -12,7 +12,7 @@ import { Sale } from './sale.entity';
 import { SaleDetail } from './sale-detail.entity';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
-import { QueryDto } from '../common/dto/query.dto';
+import { QuerySalesDto } from './dto/query-sales.dto';
 import { SystemLogsService } from '../system-logs/system-logs.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { MailService } from '../mail/mail.service';
@@ -57,7 +57,7 @@ export class SalesService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    // En serverless no hay proceso permanente: se revisa al crear pedidos
+    // En serverless no hay proceso permanente: se revisa con las visitas
     if (process.env.VERCEL === '1') return;
     this.expirationTimer = setInterval(
       () => void this.releaseExpiredOrders(),
@@ -78,13 +78,19 @@ export class SalesService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /** Como mucho una revisión por intervalo en cada instancia. */
+  async releaseExpiredOrdersIfDue(): Promise<void> {
+    if (Date.now() - this.lastExpirationCheck < EXPIRATION_CHECK_INTERVAL_MS) {
+      return;
+    }
+    await this.releaseExpiredOrders();
+  }
+
   async create(
     dto: CreateSaleDto,
     authenticatedUserId?: number | null,
   ): Promise<Sale> {
-    if (Date.now() - this.lastExpirationCheck >= EXPIRATION_CHECK_INTERVAL_MS) {
-      await this.releaseExpiredOrders();
-    }
+    await this.releaseExpiredOrdersIfDue();
     // Todo lo que consulte la base dentro de la transacción debe usar su misma
     // conexión: pedir otra bloquea el checkout cuando el pool se agota.
     const config = await this.storeConfigService.getConfig();
@@ -180,7 +186,7 @@ export class SalesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async findAll(queryDto: QueryDto): Promise<Pagination<Sale>> {
+  async findAll(queryDto: QuerySalesDto): Promise<Pagination<Sale>> {
     return paginateSales(this.saleRepository, queryDto);
   }
 

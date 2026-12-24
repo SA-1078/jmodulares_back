@@ -22,7 +22,8 @@ import { SalesTrackingService } from './sales-tracking.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
 import { SuccessResponseDto } from '../common/dto/response.dto';
-import { QueryDto } from '../common/dto/query.dto';
+import { QuerySalesDto } from './dto/query-sales.dto';
+import { withPaymentDeadline } from './sales-expiration.helper';
 
 interface AuthRequest {
   user: { userId?: number; id_usuario?: number; rol?: string };
@@ -59,7 +60,10 @@ export class SalesController {
   async getMyOrders(@Req() req: AuthRequest) {
     const { userId } = this.getAuthUser(req);
     const orders = await this.salesService.findByUser(userId);
-    return new SuccessResponseDto('Your orders retrieved successfully', orders);
+    return new SuccessResponseDto(
+      'Your orders retrieved successfully',
+      orders.map(withPaymentDeadline),
+    );
   }
 
   @UseGuards(JwtAuthGuard)
@@ -67,15 +71,21 @@ export class SalesController {
   async create(@Body() dto: CreateSaleDto, @Req() req: AuthRequest) {
     const { userId } = this.getAuthUser(req);
     const sale = await this.salesService.create(dto, userId);
-    return new SuccessResponseDto('Order created successfully', sale);
+    return new SuccessResponseDto(
+      'Order created successfully',
+      withPaymentDeadline(sale),
+    );
   }
 
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin', 'empleado')
   @Get()
-  async findAll(@Query() query: QueryDto) {
+  async findAll(@Query() query: QuerySalesDto) {
     const result = await this.salesService.findAll(query);
-    return new SuccessResponseDto('Orders retrieved successfully', result);
+    return new SuccessResponseDto('Orders retrieved successfully', {
+      ...result,
+      items: result.items.map(withPaymentDeadline),
+    });
   }
 
   @UseGuards(JwtAuthGuard)

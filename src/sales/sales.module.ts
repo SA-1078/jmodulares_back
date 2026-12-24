@@ -1,8 +1,14 @@
-import { Module } from '@nestjs/common';
+import {
+  MiddlewareConsumer,
+  Module,
+  NestModule,
+  RequestMethod,
+} from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { getJwtSecret } from '../auth/jwt-secret.util';
+import { ExpiredOrdersMiddleware } from './expired-orders.middleware';
 import { SalesService } from './sales.service';
 import { SalesTrackingService } from './sales-tracking.service';
 import { SalesController } from './sales.controller';
@@ -36,4 +42,10 @@ import { StoreConfigModule } from '../store-config/store-config.module';
   providers: [SalesService, SalesTrackingService],
   exports: [SalesService, SalesTrackingService],
 })
-export class SalesModule {}
+export class SalesModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer
+      .apply(ExpiredOrdersMiddleware)
+      .forRoutes({ path: 'products', method: RequestMethod.GET });
+  }
+}

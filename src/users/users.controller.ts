@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -25,6 +26,13 @@ import { QueryDto } from '../common/dto/query.dto';
 
 interface AuthRequest {
   user?: { userId?: number; id_usuario?: number; rol?: string };
+}
+
+/** Así siempre queda al menos un administrador: el que hace el cambio. */
+function assertNotSelf(id: number, req: AuthRequest | undefined, msg: string) {
+  if (Number(req?.user?.userId ?? req?.user?.id_usuario) === id) {
+    throw new BadRequestException(msg);
+  }
 }
 
 function toPublicUser(user: User): Omit<User, 'password_hash'> {
@@ -93,7 +101,11 @@ export class UsersController {
   async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateUserDto,
+    @Req() req?: AuthRequest,
   ) {
+    if (dto.rol && dto.rol !== 'admin') {
+      assertNotSelf(id, req, 'No puedes quitarte el rol de administrador');
+    }
     const user = await this.usersService.update(id, dto);
     return new SuccessResponseDto(
       'User updated successfully',
@@ -104,7 +116,11 @@ export class UsersController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('admin')
   @Delete(':id')
-  async remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req?: AuthRequest,
+  ) {
+    assertNotSelf(id, req, 'No puedes eliminar tu propia cuenta desde aquí');
     const user = await this.usersService.remove(id);
     return new SuccessResponseDto(
       'User deleted successfully',

@@ -3,7 +3,13 @@ import { paginateSales } from '../sales-query.helper';
 describe('paginateSales', () => {
   it('cuenta pedidos y no sus líneas de detalle', async () => {
     const query: any = {};
-    for (const m of ['leftJoinAndSelect', 'where', 'orderBy', 'take', 'skip']) {
+    for (const m of [
+      'leftJoinAndSelect',
+      'andWhere',
+      'orderBy',
+      'take',
+      'skip',
+    ]) {
       query[m] = jest.fn(() => query);
     }
     query.getManyAndCount = jest
@@ -12,8 +18,13 @@ describe('paginateSales', () => {
 
     const result = await paginateSales(
       { createQueryBuilder: () => query } as any,
-      { page: 2, limit: 20 },
+      { page: 2, limit: 20, estado: 'PAGADO', from: '2026-01-10' },
     );
+
+    expect(query.andWhere).toHaveBeenCalledTimes(2);
+    expect(query.andWhere).toHaveBeenLastCalledWith(expect.any(String), {
+      start: new Date('2026-01-10T05:00:00Z'),
+    });
 
     expect(query.take).toHaveBeenCalledWith(20);
     expect(query.skip).toHaveBeenCalledWith(20);
