@@ -58,7 +58,11 @@ describe('InventoryService', () => {
   });
 
   it('debería lanzar NotFoundException si no existe la variante', async () => {
-    mockRepo.findOne.mockResolvedValue(null);
+    const query: any = { getOne: jest.fn().mockResolvedValue(null) };
+    for (const m of ['addSelect', 'leftJoinAndSelect', 'where']) {
+      query[m] = jest.fn(() => query);
+    }
+    mockRepo.createQueryBuilder.mockReturnValue(query);
     await expect(service.findOne(999)).rejects.toThrow(NotFoundException);
   });
 });

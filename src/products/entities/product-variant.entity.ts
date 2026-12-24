@@ -43,7 +43,8 @@ export class ProductVariant {
   @Column('int', { default: 3 })
   stock_minimo_alerta: number;
 
-  @Column({ length: 100, default: 'Bodega Principal' })
+  /** Dato interno: solo lo pide el inventario, la API pública no lo expone. */
+  @Column({ length: 100, default: 'Bodega Principal', select: false })
   ubicacion_bodega: string;
 
   @Column('text', { nullable: true })

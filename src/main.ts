@@ -4,6 +4,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AppModule } from './app.module';
+import { securityHeaders } from './common/security-headers.middleware';
 
 function normalizeOrigin(url: string): string {
   return url.trim().replace(/\/+$/, '');
@@ -24,6 +25,9 @@ async function createConfiguredApp(): Promise<INestApplication> {
     'trust proxy',
     process.env.VERCEL === '1' ? 1 : 'loopback, uniquelocal',
   );
+
+  app.disable('x-powered-by');
+  app.use(securityHeaders);
 
   app.useGlobalPipes(
     new ValidationPipe({

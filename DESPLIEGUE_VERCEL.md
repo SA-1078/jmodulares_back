@@ -120,7 +120,7 @@ Para que no venzan, define `PENDING_ORDER_TTL_HOURS=0` y `PENDING_MANUAL_ORDER_T
 | `JWT_SECRET` | Aleatorio y largo. La API no arranca si falta o es el de ejemplo |
 | `ADMIN_SECRET_CODE` | Aleatorio, o vacío para impedirlo. Solo sirve para crear al primer administrador: si ya existe uno, el personal se crea desde el panel. El de ejemplo es público y **la API no lo rechaza** |
 | `FRONTEND_URL` | URL del frontend, sin barra final. Si hay varias, sepáralas con comas y pon primero la pública: es la que usan los pagos, los correos y el sitemap. Si solo hay direcciones `localhost`, Payphone responde 503 para no cobrar sin poder confirmar |
-| `BACKEND_URL` | URL pública de esta API. La usa `robots.txt` |
+| `BACKEND_URL` | URL pública de esta API |
 | `ALLOW_VERCEL_PREVIEWS` | `false`. Con `true` se aceptan peticiones desde cualquier sitio `*.vercel.app`, también de terceros |
 
 Genera cada secreto por separado con:
@@ -216,7 +216,7 @@ curl.exe -i https://TU-API.vercel.app/api/docs
 
 - [ ] `/store-config` responde 200: la API arranca y llega a la base de datos.
 - [ ] `/api/docs` responde 404.
-- [ ] `/seo/sitemap.xml` muestra enlaces con la URL pública del frontend.
+- [ ] `/seo/sitemap.xml` muestra enlaces con la URL pública del frontend, y `/sitemap.xml` en el dominio de la tienda devuelve lo mismo (`vercel.json` del frontend tiene la dirección de esta API: cámbiala si cambia el dominio).
 - [ ] Funcionan el login y la recuperación de contraseña, y llega el correo.
 - [ ] Una imagen subida se ve y su URL es de Supabase.
 - [ ] Una compra pequeña y real con **cada** método de pago queda en `PAGADO`, por el monto correcto. Después, reembólsala desde el proveedor.

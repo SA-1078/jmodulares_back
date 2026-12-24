@@ -46,10 +46,7 @@ export class SeoService {
   }
 
   generateRobotsTxt(): string {
-    const backendUrl = (
-      process.env.BACKEND_URL || 'http://localhost:3000'
-    ).replace(/\/$/, '');
-    return `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${backendUrl}/seo/sitemap.xml\n`;
+    return `User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${getPrimaryFrontendUrl()}/sitemap.xml\n`;
   }
 
   async buildProductOgHtml(slug: string): Promise<string> {

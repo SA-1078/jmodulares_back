@@ -23,6 +23,7 @@ export class InventoryService {
     const limit = Math.min(queryDto.limit || 50, 100);
     const query = this.variantRepository
       .createQueryBuilder('variant')
+      .addSelect('variant.ubicacion_bodega')
       .leftJoinAndSelect('variant.producto', 'producto')
       .leftJoinAndSelect('producto.categoria', 'categoria');
 
@@ -40,6 +41,7 @@ export class InventoryService {
   async findLowStock(): Promise<ProductVariant[]> {
     return this.variantRepository
       .createQueryBuilder('variant')
+      .addSelect('variant.ubicacion_bodega')
       .leftJoinAndSelect('variant.producto', 'producto')
       .where('variant.stock_actual <= variant.stock_minimo_alerta')
       .andWhere('variant.activo = true')
@@ -48,10 +50,13 @@ export class InventoryService {
   }
 
   async findOne(variantId: number): Promise<ProductVariant> {
-    const variant = await this.variantRepository.findOne({
-      where: { id_variante: variantId },
-      relations: ['producto', 'producto.categoria'],
-    });
+    const variant = await this.variantRepository
+      .createQueryBuilder('variant')
+      .addSelect('variant.ubicacion_bodega')
+      .leftJoinAndSelect('variant.producto', 'producto')
+      .leftJoinAndSelect('producto.categoria', 'categoria')
+      .where('variant.id_variante = :variantId', { variantId })
+      .getOne();
     if (!variant) {
       throw new NotFoundException(`Variant with ID ${variantId} not found`);
     }
