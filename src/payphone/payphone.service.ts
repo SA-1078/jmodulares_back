@@ -8,7 +8,10 @@ import {
 } from '@nestjs/common';
 import axios from 'axios';
 import { SalesService } from '../sales/sales.service';
-import { getPrimaryFrontendUrl } from '../common/utils/frontend-url.util';
+import {
+  getPrimaryFrontendUrl,
+  isFrontendUrlReady,
+} from '../common/utils/frontend-url.util';
 import { FacturasService } from '../facturas/facturas.service';
 import { Sale } from '../sales/sale.entity';
 import {
@@ -45,6 +48,17 @@ export class PayphoneService {
         'Payphone no está configurado en el servidor',
       );
     }
+  }
+
+  /** Sin una URL pública el cliente pagaría y su pedido no se confirmaría. */
+  private getReturnUrl(): string {
+    if (!isFrontendUrlReady()) {
+      this.logger.error('FRONTEND_URL no tiene la dirección pública');
+      throw new ServiceUnavailableException(
+        'El pago con Payphone no está disponible por ahora',
+      );
+    }
+    return getPrimaryFrontendUrl();
   }
 
   private async resolveSale(
@@ -101,7 +115,7 @@ export class PayphoneService {
     this.assertConfigured();
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
     assertPayableOrderStatus(sale.estado);
-    const frontendUrl = getPrimaryFrontendUrl();
+    const frontendUrl = this.getReturnUrl();
     const payload = this.toCentsPayload(sale);
 
     return {
@@ -124,7 +138,7 @@ export class PayphoneService {
     this.assertConfigured();
     const sale = await this.resolveSale(id_venta, codigo_orden, requester);
     assertPayableOrderStatus(sale.estado);
-    const frontendUrl = getPrimaryFrontendUrl();
+    const frontendUrl = this.getReturnUrl();
     const payload = this.toCentsPayload(sale);
 
     if (this.isSandboxDemo()) {

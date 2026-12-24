@@ -1,7 +1,13 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import {
+  ExecutionContext,
+  INestApplication,
+  UnauthorizedException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types';
+import { JwtAuthGuard } from '../../auth/jwt-auth.guard';
 import { PayPalController } from '../paypal.controller';
 import { PayPalOrder, PayPalService } from '../paypal.service';
 import { SalesService } from '../../sales/sales.service';
@@ -35,7 +41,10 @@ describe('PayPalController (HTTP)', () => {
     codigo_orden: 'JM-2026-1',
     total: '240.00',
     estado: 'PENDIENTE_PAGO',
+    id_usuario: 3,
   };
+  const configured = jest.fn();
+  let userId: number | null = 3;
   const sales = { create: jest.fn(), findOne: jest.fn(), update: jest.fn() };
   const payPal = new PayPalService();
   const getOrder = jest.spyOn(payPal, 'getOrder');
@@ -49,7 +58,17 @@ describe('PayPalController (HTTP)', () => {
         { provide: PayPalService, useValue: payPal },
         { provide: SalesService, useValue: sales },
       ],
-    }).compile();
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({
+        canActivate: (context: ExecutionContext) => {
+          if (!userId) throw new UnauthorizedException();
+          context.switchToHttp().getRequest().user = { userId, rol: 'cliente' };
+          return true;
+        },
+      })
+      .compile();
+    payPal.isConfigured = configured;
     app = module.createNestApplication();
     app.useGlobalPipes(
       new ValidationPipe({
@@ -63,6 +82,9 @@ describe('PayPalController (HTTP)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    userId = 3;
+    configured.mockReturnValue(true);
+    sales.update.mockResolvedValue(sale);
     sales.findOne.mockResolvedValue(sale);
     sales.create.mockResolvedValue(sale);
     getOrder.mockResolvedValue(buildOrder('APPROVED'));
@@ -105,24 +127,48 @@ describe('PayPalController (HTTP)', () => {
     expect(sales.update).toHaveBeenCalledWith(7, { estado: 'PAGADO' });
   });
 
-  it('valida las cantidades y vincula el pago al pedido', async () => {
-    const post = (cantidad: number) =>
-      request(app.getHttpServer())
-        .post('/paypal/create-order')
-        .send({
-          saleData: {
-            cliente_nombre: 'Ana',
-            cliente_email: 'ana@test.com',
-            cliente_telefono: '0999999999',
-            tipo_entrega: 'RETIRO_LOCAL',
-            detalles: [{ id_variante: 1, cantidad }],
-          },
-          returnUrl: 'http://localhost/ok',
-          cancelUrl: 'http://localhost/no',
-        });
-    await post(-50).expect(400);
+  it('no cobra el pedido de otro cliente', async () => {
+    userId = 4;
+    await postCapture().expect(403);
+    expect(capture).not.toHaveBeenCalled();
+  });
+
+  const postCreate = (cantidad: number) =>
+    request(app.getHttpServer())
+      .post('/paypal/create-order')
+      .send({
+        saleData: {
+          cliente_nombre: 'Ana',
+          cliente_email: 'ana@test.com',
+          cliente_telefono: '0999999999',
+          tipo_entrega: 'RETIRO_LOCAL',
+          detalles: [{ id_variante: 1, cantidad }],
+        },
+        returnUrl: 'http://localhost/ok',
+        cancelUrl: 'http://localhost/no',
+      });
+
+  it('no reserva stock sin sesión ni con PayPal sin configurar', async () => {
+    configured.mockReturnValue(false);
+    await postCreate(1).expect(503);
+    userId = null;
+    await postCreate(1).expect(401);
     expect(sales.create).not.toHaveBeenCalled();
-    await post(2).expect(201);
+  });
+
+  it('cancela el pedido si PayPal no responde', async () => {
+    createOrder.mockRejectedValue(new Error('sin conexión'));
+    await postCreate(1).expect(400);
+    expect(sales.update).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ estado: 'CANCELADO' }),
+    );
+  });
+
+  it('valida las cantidades y vincula el pago al pedido', async () => {
+    await postCreate(-50).expect(400);
+    expect(sales.create).not.toHaveBeenCalled();
+    await postCreate(2).expect(201);
     expect(createOrder).toHaveBeenCalledWith(
       240,
       'http://localhost/ok?internalSaleId=7',

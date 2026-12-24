@@ -38,6 +38,10 @@ export class PayPalService {
   private readonly clientId = process.env.PAYPAL_CLIENT_ID;
   private readonly clientSecret = process.env.PAYPAL_CLIENT_SECRET;
 
+  isConfigured(): boolean {
+    return Boolean(this.clientId && this.clientSecret);
+  }
+
   async getAccessToken(): Promise<string> {
     try {
       const auth = Buffer.from(

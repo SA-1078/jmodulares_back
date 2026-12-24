@@ -6,8 +6,17 @@ import {
   HttpException,
   Logger,
   NotFoundException,
+  Req,
+  ServiceUnavailableException,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import {
+  assertOwnerOrStaff,
+  type AuthRequest,
+  getAuthUserId,
+} from '../auth/auth-user.util';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PayPalService } from './paypal.service';
 import { SalesService } from '../sales/sales.service';
 import {
@@ -18,6 +27,7 @@ import {
 import { CapturePayPalOrderDto, CreatePayPalOrderDto } from './dto/paypal.dto';
 
 @ApiTags('PayPal')
+@UseGuards(JwtAuthGuard)
 @Controller('paypal')
 export class PayPalController {
   private readonly logger = new Logger(PayPalController.name);
@@ -28,14 +38,22 @@ export class PayPalController {
   ) {}
 
   @Post('create-order')
-  async createOrder(@Body() body: CreatePayPalOrderDto) {
+  async createOrder(
+    @Body() body: CreatePayPalOrderDto,
+    @Req() req: AuthRequest,
+  ) {
+    // Antes de crear el pedido: reserva stock aunque luego no se pueda cobrar
+    if (!this.payPalService.isConfigured()) {
+      throw new ServiceUnavailableException('PayPal no está disponible');
+    }
+    let pendingSaleId: number | null = null;
     try {
       const { saleData, returnUrl, cancelUrl } = body;
-      const sale = await this.salesService.create({
-        ...saleData,
-        metodo_pago: 'PAYPAL',
-        estado: 'PENDIENTE_PAGO',
-      });
+      const sale = await this.salesService.create(
+        { ...saleData, metodo_pago: 'PAYPAL', estado: 'PENDIENTE_PAGO' },
+        getAuthUserId(req),
+      );
+      pendingSaleId = sale.id_venta;
 
       const { orderId, approvalUrl } = await this.payPalService.createOrder(
         Number(sale.total),
@@ -52,18 +70,35 @@ export class PayPalController {
       };
     } catch (error) {
       this.logger.error('Error initiating PayPal flow', error);
+      if (pendingSaleId) await this.releaseOrder(pendingSaleId);
       if (error instanceof HttpException && error.getStatus() < 500)
         throw error;
       throw new BadRequestException('Failed to initiate payment flow');
     }
   }
 
+  /** Devuelve el stock de un pedido cuyo pago no se pudo iniciar. */
+  private async releaseOrder(saleId: number): Promise<void> {
+    await this.salesService
+      .update(saleId, {
+        estado: 'CANCELADO',
+        motivo_cambio: 'No se pudo iniciar el pago con PayPal',
+      })
+      .catch((err) =>
+        this.logger.error(`No se liberó el pedido #${saleId}`, err.stack),
+      );
+  }
+
   @Post('capture-order')
-  async captureOrder(@Body() body: CapturePayPalOrderDto) {
+  async captureOrder(
+    @Body() body: CapturePayPalOrderDto,
+    @Req() req: AuthRequest,
+  ) {
     try {
       const { paypalOrderId, internalSaleId } = body;
       const sale = await this.salesService.findOne(internalSaleId);
       if (!sale) throw new NotFoundException('Pedido no encontrado');
+      assertOwnerOrStaff(req, Number(sale.id_usuario));
 
       const order = await this.payPalService.getOrder(paypalOrderId);
       this.payPalService.assertOrderMatchesSale(order, sale);

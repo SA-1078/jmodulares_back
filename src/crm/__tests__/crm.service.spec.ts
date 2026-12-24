@@ -31,6 +31,7 @@ describe('CrmService', () => {
     create: jest.fn(),
     save: jest.fn(),
     findOne: jest.fn(),
+    countBy: jest.fn(),
     remove: jest.fn(),
     createQueryBuilder: jest.fn(() => mockQb),
   };
@@ -51,6 +52,7 @@ describe('CrmService', () => {
     service = module.get<CrmService>(CrmService);
     jest.clearAllMocks();
     mockMailService.sendMail.mockResolvedValue(undefined);
+    mockRepo.countBy.mockResolvedValue(1);
   });
 
   it('deberia crear un lead y notificar por correo', async () => {
@@ -71,6 +73,21 @@ describe('CrmService', () => {
     for (const [mail] of mockMailService.sendMail.mock.calls) {
       expect(mail.message).not.toMatch(/<img|<script/);
     }
+  });
+
+  it('no repite la respuesta automática al mismo correo en un día', async () => {
+    mockRepo.save.mockResolvedValue({ ...mockLead });
+    mockRepo.countBy.mockResolvedValue(2);
+    await service.create(mockLead as any);
+    expect(mockMailService.sendMail).toHaveBeenCalledTimes(1);
+  });
+
+  it('la respuesta automática no incluye texto del formulario', async () => {
+    mockRepo.save.mockResolvedValue({ ...mockLead });
+    await service.create(mockLead as any);
+    const reply = mockMailService.sendMail.mock.calls[1][0];
+    expect(reply.to).toBe(mockLead.email);
+    expect(reply.message).not.toMatch(/Juan|Cotización/);
   });
 
   it('deberia retornar leads paginados', async () => {

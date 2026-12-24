@@ -10,6 +10,7 @@ import {
 import type { Request } from 'express';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CredentialsThrottlerGuard } from './credentials-throttler.guard';
+import { ThrottlePublicForm } from './public-form.throttle';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -48,6 +49,7 @@ export class AuthController {
     return new SuccessResponseDto('Login successful', result);
   }
 
+  @ThrottlePublicForm()
   @Post('register')
   async register(@Body() registerDto: RegisterDto) {
     const user = await this.authService.register(registerDto);

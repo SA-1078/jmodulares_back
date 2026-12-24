@@ -1,5 +1,8 @@
 import { isExpired, parseExpirationDate } from '../utils/date.util';
-import { getPrimaryFrontendUrl } from '../utils/frontend-url.util';
+import {
+  getPrimaryFrontendUrl,
+  isFrontendUrlReady,
+} from '../utils/frontend-url.util';
 import { escapeHtml } from '../utils/html.util';
 import { generateOrderCode } from '../../sales/sales-pricing.helper';
 import { isImageOfType } from '../../uploads/image-storage.service';
@@ -21,6 +24,18 @@ describe('Utilidades comunes', () => {
     expect(parseExpirationDate('2026-12-31T18:00:00Z').toISOString()).toBe(
       '2026-12-31T18:00:00.000Z',
     );
+  });
+
+  it('ignora las URL locales si hay una pública', () => {
+    const { FRONTEND_URL, VERCEL } = process.env;
+    process.env.VERCEL = '1';
+    process.env.FRONTEND_URL = 'http://localhost:5173, https://a.com';
+    expect(getPrimaryFrontendUrl()).toBe('https://a.com');
+    expect(isFrontendUrlReady()).toBe(true);
+    process.env.FRONTEND_URL = 'http://localhost:5173';
+    expect(isFrontendUrlReady()).toBe(false);
+    process.env.FRONTEND_URL = FRONTEND_URL ?? '';
+    process.env.VERCEL = VERCEL ?? '';
   });
 
   it('usa la primera URL de FRONTEND_URL', () => {

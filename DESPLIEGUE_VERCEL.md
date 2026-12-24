@@ -117,8 +117,8 @@ Para que no venzan, define `PENDING_ORDER_TTL_HOURS=0`.
 | `DB_SYNC` | `false`. Con `true` se modifican las tablas al arrancar y se pueden perder datos |
 | `DB_POOL_MAX` | `1` o `2` |
 | `JWT_SECRET` | Aleatorio y largo. La API no arranca si falta o es el de ejemplo |
-| `ADMIN_SECRET_CODE` | Aleatorio, o vacío para impedir el registro de personal. El de ejemplo es público y **la API no lo rechaza** |
-| `FRONTEND_URL` | URL del frontend, sin barra final. Si hay varias, sepáralas con comas y pon primero la pública: es la que usan los pagos, los correos y el sitemap |
+| `ADMIN_SECRET_CODE` | Aleatorio, o vacío para impedirlo. Solo sirve para crear al primer administrador: si ya existe uno, el personal se crea desde el panel. El de ejemplo es público y **la API no lo rechaza** |
+| `FRONTEND_URL` | URL del frontend, sin barra final. Si hay varias, sepáralas con comas y pon primero la pública: es la que usan los pagos, los correos y el sitemap. Si solo hay direcciones `localhost`, Payphone responde 503 para no cobrar sin poder confirmar |
 | `BACKEND_URL` | URL pública de esta API. La usa `robots.txt` |
 | `ALLOW_VERCEL_PREVIEWS` | `false`. Con `true` se aceptan peticiones desde cualquier sitio `*.vercel.app`, también de terceros |
 

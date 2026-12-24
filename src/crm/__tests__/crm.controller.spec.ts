@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { CrmController } from '../crm.controller';
 import { CrmService } from '../crm.service';
 import { SuccessResponseDto } from '../../common/dto/response.dto';
@@ -25,6 +26,7 @@ describe('CrmController', () => {
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
+      imports: [ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }])],
       controllers: [CrmController],
       providers: [{ provide: CrmService, useValue: mockCrmService }],
     }).compile();

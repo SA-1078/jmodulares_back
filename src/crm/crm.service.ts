@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { paginate, Pagination } from 'nestjs-typeorm-paginate';
 import { Lead } from './lead.entity';
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -10,6 +10,8 @@ import { runInBackground } from '../common/utils/background.util';
 import { getPrimaryFrontendUrl } from '../common/utils/frontend-url.util';
 import { escapeHtml } from '../common/utils/html.util';
 import { MailService } from '../mail/mail.service';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class CrmService {
@@ -22,7 +24,10 @@ export class CrmService {
   ) {}
 
   async create(createLeadDto: CreateLeadDto): Promise<Lead> {
-    const lead = this.leadRepository.create(createLeadDto);
+    const lead = this.leadRepository.create({
+      ...createLeadDto,
+      email: createLeadDto.email.trim().toLowerCase(),
+    });
     const savedLead = await this.leadRepository.save(lead);
     const nombre = escapeHtml(savedLead.nombre);
 
@@ -46,7 +51,7 @@ export class CrmService {
     );
 
     // Automate: Auto-response to Client + Status Update
-    if (savedLead.email) {
+    if (await this.shouldAutoRespond(savedLead.email)) {
       runInBackground(
         'Respuesta automática a lead',
         this.mailService
@@ -55,9 +60,9 @@ export class CrmService {
             subject: 'Hemos recibido tu solicitud - JModulares',
             message: `
                     <div style="font-family: Arial, sans-serif; color: #333;">
-                        <h2 style="color: #D96B43;">¡Hola ${nombre}!</h2>
+                        <h2 style="color: #D96B43;">¡Hola!</h2>
                         <p>Hemos recibido tu solicitud correctamente.</p>
-                        <p>Un asesor comercial revisará tu consulta sobre: "<strong>${escapeHtml(savedLead.mensaje.substring(0, 50))}...</strong>" y se comunicará contigo en breve.</p>
+                        <p>Un asesor comercial revisará tu consulta y se comunicará contigo en breve.</p>
                         <br>
                         <p>Gracias por confiar en <strong>JModulares</strong>.</p>
                         <hr>
@@ -77,6 +82,19 @@ export class CrmService {
     }
 
     return savedLead;
+  }
+
+  /**
+   * El correo lo escribe cualquiera: una sola respuesta al día y sin texto del
+   * formulario, para que no sirva para enviar mensajes a terceros.
+   */
+  private async shouldAutoRespond(email: string): Promise<boolean> {
+    if (!email) return false;
+    const recent = await this.leadRepository.countBy({
+      email,
+      fecha: MoreThan(new Date(Date.now() - DAY_MS)),
+    });
+    return recent <= 1;
   }
 
   async findAll(queryDto: QueryDto): Promise<Pagination<Lead>> {

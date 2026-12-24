@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AppModule } from './app.module';
@@ -16,7 +17,13 @@ function isSwaggerEnabled(): boolean {
 }
 
 async function createConfiguredApp(): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Sin esto req.ip es la del proxy y los límites por IP afectarían a todos
+  app.set(
+    'trust proxy',
+    process.env.VERCEL === '1' ? 1 : 'loopback, uniquelocal',
+  );
 
   app.useGlobalPipes(
     new ValidationPipe({

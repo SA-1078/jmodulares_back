@@ -30,6 +30,7 @@ describe('AuthService', () => {
     findByIdWithPassword: jest.fn(),
     create: jest.fn(),
     findOne: jest.fn(),
+    hasAdmin: jest.fn().mockResolvedValue(false),
     update: jest.fn(),
     updateProfile: jest.fn(),
     incrementTokenVersion: jest.fn().mockResolvedValue(undefined),
@@ -116,6 +117,21 @@ describe('AuthService', () => {
         codigo_secreto: 'WRONG',
       }),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('debería rechazar el código correcto si ya hay un administrador', async () => {
+    mockUsersService.hasAdmin.mockResolvedValueOnce(true);
+    await expect(
+      service.register({
+        nombre: 'Admin',
+        email: 'admin@test.com',
+        telefono: '0999999999',
+        password: 'pass',
+        rol: 'admin',
+        codigo_secreto: 'SECRET123',
+      }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(mockUsersService.create).not.toHaveBeenCalled();
   });
 
   it('debería rechazar rol admin si ADMIN_SECRET_CODE no está configurado', async () => {

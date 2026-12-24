@@ -134,6 +134,12 @@ export class AuthService {
   async register(registerDto: RegisterDto) {
     let role = 'cliente';
     if (registerDto.rol && ['admin', 'empleado'].includes(registerDto.rol)) {
+      // El código solo crea al primer administrador; el resto, desde el panel
+      if (await this.usersService.hasAdmin()) {
+        throw new ForbiddenException(
+          'El personal se registra desde el panel administrativo',
+        );
+      }
       const secretCode = process.env.ADMIN_SECRET_CODE;
       if (!secretCode || registerDto.codigo_secreto !== secretCode) {
         throw new ForbiddenException(

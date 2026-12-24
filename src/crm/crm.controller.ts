@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
+import { ThrottlePublicForm } from '../auth/public-form.throttle';
 import { Roles } from '../auth/roles.decorator';
 import { CrmService } from './crm.service';
 import { CreateLeadDto } from './dto/create-lead.dto';
@@ -28,6 +29,7 @@ import { QueryDto } from '../common/dto/query.dto';
 export class CrmController {
   constructor(private readonly crmService: CrmService) {}
 
+  @ThrottlePublicForm()
   @Post()
   async create(@Body() dto: CreateLeadDto) {
     // Público puede crear leads (formulario de contacto)
